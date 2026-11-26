@@ -18,6 +18,7 @@ import {
   createDemoProject, loadActiveProjectId, loadProjects, mergeIncomingProject, projectFromHandoff, saveActiveProjectId, saveProjects,
 } from "./model/store";
 import { browserWriter, chooseDesktopWriter, exportProjectFile } from "./render/export";
+import { useAgentBridge } from "./agent/useAgentBridge";
 
 const WAITING = "In attesa di una selezione da Image Select Pro.";
 
@@ -87,6 +88,15 @@ export function App() {
   }, []);
 
   const onWorkspaceChange = useCallback((project: AlbumProjectV2) => upsert(project, false), [upsert]);
+
+  // Connettore AI (MCP): i comandi dell'AI collegata aprono, creano e impaginano album come i pulsanti.
+  const registerAgent = useAgentBridge({
+    projects,
+    activeId,
+    open: (id) => { setStartInSocial(false); setActiveId(id); },
+    add: (project) => { upsert(project, true); setStartInSocial(false); setActiveId(project.projectId); },
+    replace: (project) => upsert(project, true),
+  });
 
   // Passaggio da Image Select Pro / Archivio Flow tramite l'app desktop.
   useEffect(() => {
@@ -196,7 +206,7 @@ export function App() {
       {license ? <div className={`license-notice license-notice--${license.level}`} role={license.level === "error" ? "alert" : "status"}>{license.text}</div> : null}
       {whatsNew ? <WhatsNewDialog releases={whatsNew} onClose={closeWhatsNew} /> : null}
       {active ? (
-        <Workspace key={`${active.projectId}:${revision}`} initial={active} startInSocial={startInSocial} onChange={onWorkspaceChange} onExit={() => { setStartInSocial(false); setActiveId(null); }} onOpenCopy={openCopy} />
+        <Workspace key={`${active.projectId}:${revision}`} initial={active} startInSocial={startInSocial} onChange={onWorkspaceChange} onExit={() => { setStartInSocial(false); setActiveId(null); }} onOpenCopy={openCopy} onAgent={registerAgent} />
       ) : (
         <Home
           projects={projects}

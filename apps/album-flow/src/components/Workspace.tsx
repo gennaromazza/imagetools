@@ -57,6 +57,7 @@ import { useSimilarity } from "../hooks/useSimilarity";
 import { addAlternatives, addAlternativesRefusal, chooseAlternative, cycleAlternative, spreadAlternatives, suggestForSpread, type CellAlternatives, type SpreadSuggestion } from "../model/similar";
 import { clearSimilarityOverrides, detachPhoto, joinPhotos, separatePhotos } from "../model/similarityOverrides";
 import { SUGGESTED_TAB } from "./LibraryDock";
+import type { WorkspaceAgent } from "../agent/useAgentBridge";
 
 const isTyping = (target: EventTarget | null) => {
   const element = target as HTMLElement | null;
@@ -79,6 +80,8 @@ export interface WorkspaceProps {
   onOpenCopy?: (copy: AlbumProjectV2) => void;
   /** Il progetto nasce da «Nuovo carosello»: si apre subito la finestra dei social. */
   startInSocial?: boolean;
+  /** Connettore AI: l'editor offre le sue modifiche annullabili ai comandi dell'AI. */
+  onAgent?: (agent: WorkspaceAgent | null) => void;
 }
 
 interface Toast { message: string; undo?: boolean }
@@ -99,7 +102,7 @@ function layoutRefusal(spread: { done?: boolean; areas: ReadonlyArray<{ locked?:
 
 type SidecarColor = "red" | "yellow" | "green" | "blue" | "purple" | null;
 
-export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial = false }: WorkspaceProps) {
+export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial = false, onAgent }: WorkspaceProps) {
   const [history, setHistoryState] = useState<History<AlbumProjectV2>>(() => createHistory(initial));
   // La cronologia più recente vive anche in una ref: i comandi si applicano in modo sincrono (una sola volta, anche in
   // StrictMode) e due modifiche nello stesso istante si compongono invece di sovrascriversi.
@@ -200,6 +203,20 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   const { analysis, progress: similarityProgress } = useSimilarity(project);
   const analysisRef = useRef(analysis);
   analysisRef.current = analysis;
+  // Connettore AI: i comandi dell'AI passano dalla stessa cronologia dei pulsanti (Ctrl+Z li annulla uno per uno).
+  const projectId = project.projectId;
+  useEffect(() => {
+    if (!onAgent) return undefined;
+    onAgent({
+      projectId,
+      current: () => historyRef.current.present,
+      // L'updater gira qui, fuori da commit: così un errore arriva all'AI invece di diventare un avviso a schermo.
+      commit: (updater) => { const next = updater(historyRef.current.present); commit(() => next); return historyRef.current.present; },
+      analysis: () => analysisRef.current,
+      notify: (message) => notify(message, true),
+    });
+    return () => onAgent(null);
+  }, [commit, notify, onAgent, projectId]);
   const [grouping, setGrouping] = useState(() => readNumber("filex.albumFlow.groupSimilar", 1) === 1);
   const alternatives = useMemo(() => (spread ? spreadAlternatives(project, analysis, spread.id, usage) : NO_ALTERNATIVES), [analysis, project, spread, usage]);
   const suggestions = useMemo(() => (spread && libTab === SUGGESTED_TAB ? suggestForSpread(project, analysis, spread.id, 30, usage) : NO_SUGGESTIONS), [analysis, libTab, project, spread, usage]);
