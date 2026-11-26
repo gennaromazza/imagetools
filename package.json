@@ -42,6 +42,7 @@
     "test:album-flow-system": "node scripts/test-album-flow-system.mjs",
     "test:album-flow-engine": "tsx --test apps/album-flow/src/engine/engine.test.ts",
     "test:album-flow-model": "tsx --test apps/album-flow/src/model/model.test.ts",
+    "test:album-flow-agent": "tsx --test \"apps/album-flow/src/agent/*.test.ts\"",
     "test:album-flow-flow": "tsx --test apps/album-flow/src/model/flow.test.ts",
     "test:album-flow-snap": "tsx --test apps/album-flow/src/engine/snap.test.ts",
     "test:album-flow-group": "tsx --test apps/album-flow/src/model/freeGroup.test.ts",

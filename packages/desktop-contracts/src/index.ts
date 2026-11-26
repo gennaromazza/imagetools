@@ -1571,7 +1571,53 @@ export interface ArchivioFilterPreviewData {
   }>;
 }
 
+// ---------------------------------------------------------------------------
+// Connettore AI di Album Flow (server MCP ↔ pipe locale ↔ main ↔ renderer)
+// ---------------------------------------------------------------------------
+
+export interface DesktopAgentRequest {
+  id: string;
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+export type DesktopAgentContent =
+  | { type: "text"; text: string }
+  | { type: "image"; mimeType: "image/jpeg"; data: string };
+
+export interface DesktopAgentResponse {
+  id: string;
+  ok: boolean;
+  content: DesktopAgentContent[];
+}
+
+export interface DesktopAgentStatus {
+  enabled: boolean;
+  listening: boolean;
+  clientConnected: boolean;
+  lastAction: string | null;
+  endpointFile: string | null;
+}
+
+export interface DesktopAgentClientSetup {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  claudeCodeCommand: string;
+  jsonSnippet: string;
+  claudeDesktopConfigPath: string | null;
+}
+
 export interface FileXDesktopApi {
+  /** Connettore AI (solo Album Flow): richieste dall'AI collegata da eseguire nel renderer. */
+  onAgentRequest?: (listener: (request: DesktopAgentRequest) => void) => () => void;
+  respondAgentRequest?: (response: DesktopAgentResponse) => Promise<void>;
+  getAgentStatus?: () => Promise<DesktopAgentStatus>;
+  setAgentEnabled?: (enabled: boolean) => Promise<DesktopAgentStatus>;
+  /** Copia di sicurezza del progetto prima di una sostituzione decisa dall'AI; restituisce il percorso del file. */
+  saveAgentBackup?: (projectJson: string, label: string) => Promise<string>;
+  getAgentClientSetup?: () => Promise<DesktopAgentClientSetup>;
+  configureClaudeDesktop?: () => Promise<{ ok: boolean; message: string; backupPath?: string }>;
   sendAlbumFlowHandoff: (request: DesktopAlbumFlowHandoffRequest) => Promise<DesktopPhotoToolHandoffSendResult>;
   getRuntimeInfo: () => Promise<DesktopRuntimeInfo>;
   getGraphicsStatus: () => Promise<DesktopGraphicsStatus>;

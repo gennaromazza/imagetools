@@ -209,7 +209,26 @@ export interface PhotoColorAdjust {
   tint?: number;
 }
 
+/** Scheda di una foto scritta dall'AI collegata ad Album Flow (connettore MCP): cosa racconta e come usarla. */
+export interface AlbumAgentNote {
+  /** PSO, PSA, USC, CER, COP, RIC, DET, ALT… */
+  moment: string;
+  /** D dettaglio, R ritratto, MB mezzo busto, FI figura intera, G gruppo, A ambiente. */
+  kind: string;
+  /** Cosa succede e con chi («sposa con il padre»). */
+  expression: string;
+  strength: 1 | 2 | 3 | 4 | 5;
+  /** Regge una pagina da sola. */
+  full: boolean;
+  role: string;
+  /** Dove sta il soggetto: centra il ritaglio. */
+  subject: "sx" | "c" | "dx";
+  notes: string;
+}
+
 export interface AlbumAssetV2 extends ImageAsset {
+  /** Scheda dell'AI (connettore MCP); assente = non ancora guardata. */
+  agentNote?: AlbumAgentNote;
   /** Correzione colore (luminosità, contrasto, saturazione, temperatura, tinta) applicata a schermo e nell'esportazione; assente = foto com'è. */
   colorAdjust?: PhotoColorAdjust;
   /** Percorso assoluto sul disco quando la foto arriva dall'app desktop. */
