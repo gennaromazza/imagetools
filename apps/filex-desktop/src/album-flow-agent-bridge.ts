@@ -146,3 +146,25 @@ export async function startAgentBridge(options: AgentBridgeOptions): Promise<Age
     },
   };
 }
+
+/** Risposte attese dalla finestra di Album Flow, con scadenza: nessuna resta appesa se la finestra non risponde. */
+export function createReplyRegistry(timeoutMs = DEFAULT_TIMEOUT_MS + 5_000) {
+  const waiting = new Map<string, { resolve: (response: DesktopAgentResponse) => void; timer: ReturnType<typeof setTimeout> }>();
+  const settle = (id: string, response: DesktopAgentResponse): boolean => {
+    const entry = waiting.get(id);
+    if (!entry) return false;
+    clearTimeout(entry.timer);
+    waiting.delete(id);
+    entry.resolve(response);
+    return true;
+  };
+  return {
+    wait: (id: string): Promise<DesktopAgentResponse> => new Promise((resolve) => {
+      const timer = setTimeout(() => settle(id, failure(id, "La finestra di Album Flow non ha risposto.")), timeoutMs);
+      waiting.set(id, { resolve, timer });
+    }),
+    deliver: (response: DesktopAgentResponse): boolean => settle(response.id, response),
+    failAll: (text: string): void => { for (const id of [...waiting.keys()]) settle(id, failure(id, text)); },
+    size: (): number => waiting.size,
+  };
+}

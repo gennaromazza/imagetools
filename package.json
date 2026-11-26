@@ -43,7 +43,7 @@
     "test:album-flow-engine": "tsx --test apps/album-flow/src/engine/engine.test.ts",
     "test:album-flow-model": "tsx --test apps/album-flow/src/model/model.test.ts",
     "test:album-flow-agent": "tsx --test apps/album-flow/src/agent/agent-model.test.ts apps/album-flow/src/agent/plan.test.ts apps/album-flow/src/agent/describe.test.ts",
-    "test:album-flow-agent-bridge": "tsx --test apps/filex-desktop/src/album-flow-agent-bridge.test.ts apps/filex-desktop/src/album-flow-mcp/server.test.ts",
+    "test:album-flow-agent-bridge": "tsx --test apps/filex-desktop/src/album-flow-agent-bridge.test.ts apps/filex-desktop/src/album-flow-mcp/server.test.ts apps/filex-desktop/src/album-flow-agent-config.test.ts",
     "test:album-flow-flow": "tsx --test apps/album-flow/src/model/flow.test.ts",
     "test:album-flow-snap": "tsx --test apps/album-flow/src/engine/snap.test.ts",
     "test:album-flow-group": "tsx --test apps/album-flow/src/model/freeGroup.test.ts",

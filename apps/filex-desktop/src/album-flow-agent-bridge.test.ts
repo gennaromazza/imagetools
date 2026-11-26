@@ -5,7 +5,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DesktopAgentRequest, DesktopAgentResponse } from "@photo-tools/desktop-contracts";
-import { agentPipePath, startAgentBridge } from "./album-flow-agent-bridge.js";
+import { agentPipePath, createReplyRegistry, startAgentBridge } from "./album-flow-agent-bridge.js";
 
 const uniquePipe = (dir: string) => agentPipePath(`test-${process.pid}-${Math.random().toString(36).slice(2)}`, process.platform, dir);
 
@@ -100,6 +100,21 @@ test("troppi comandi in coda sulla stessa connessione: rifiutati", async () => {
     assert.equal(refused.length, 5);
     assert.match((refused[0].content[0] as { text: string }).text, /Troppi comandi/);
   } finally { await bridge.close(); }
+});
+
+test("createReplyRegistry: risposta abbinata, scadenza ripulita, chiusura di tutte", async () => {
+  const replies = createReplyRegistry(50);
+  const answered = replies.wait("a");
+  assert.equal(replies.deliver({ id: "a", ok: true, content: [] }), true);
+  assert.equal((await answered).ok, true);
+  assert.equal(replies.deliver({ id: "a", ok: true, content: [] }), false);
+  const expired = await replies.wait("b");
+  assert.equal(expired.ok, false);
+  assert.equal(replies.size(), 0);
+  const pending = replies.wait("c");
+  replies.failAll("spento");
+  assert.match(((await pending).content[0] as { text: string }).text, /spento/);
+  assert.equal(replies.size(), 0);
 });
 
 test("close cancella il file endpoint", async () => {
