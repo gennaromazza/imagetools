@@ -1,0 +1,137 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { DesktopAgentContent } from "@photo-tools/desktop-contracts";
+import { makeProject } from "../model/fixtures";
+import type { ImportCandidate } from "../model/import";
+import { serializeAlbumProject } from "../model/portability";
+import type { Project } from "../model/project";
+import { dispatchAgent, type AgentHost } from "./dispatch";
+
+const R = (index: number) => `DSC${String(1000 + index).padStart(5, "0")}`;
+const textOf = (content: DesktopAgentContent[]) => content.map((part) => (part.type === "text" ? part.text : "[immagine]")).join("\n");
+
+function fakeHost(projects: Project[], activeId: string | null = projects[0]?.projectId ?? null) {
+  const log: string[] = [];
+  let list = [...projects];
+  let active = activeId;
+  const host: AgentHost = {
+    projects: () => list,
+    active: () => list.find((project) => project.projectId === active) ?? null,
+    openProject: (id) => { active = id; log.push(`apri ${id}`); },
+    addProject: (project) => { list = [project, ...list.filter((item) => item.projectId !== project.projectId)]; active = project.projectId; log.push(`aggiungi ${project.projectName}`); },
+    commit: (updater) => {
+      const current = list.find((project) => project.projectId === active);
+      if (!current) return null;
+      const next = updater(current);
+      list = list.map((project) => (project.projectId === active ? next : project));
+      log.push("commit");
+      return next;
+    },
+    analysis: () => undefined,
+    backup: async (project, label) => { log.push(`backup ${label} ${project.spreads.length}`); },
+    images: {
+      contactSheet: async (_project, refs) => { log.push(`provino ${refs.length}`); return "QUJD"; },
+      viewPhotos: async (_project, refs) => refs.map(() => "QUJD"),
+      renderSpreads: async (_project, indexes) => { log.push(`anteprima ${indexes.join(",")}`); return "QUJD"; },
+    },
+    styleNotes: () => "Niente bianco e nero",
+    scanFolder: async (): Promise<ImportCandidate[]> => [
+      { fileName: "A001.jpg", absolutePath: "E:\\Lavoro\\A001.jpg", folder: "Lavoro", width: 6000, height: 4000, captureTimeMs: 1 },
+      { fileName: "A002.jpg", absolutePath: "E:\\Lavoro\\Chiesa\\A002.jpg", folder: "Lavoro/Chiesa", width: 4000, height: 6000, captureTimeMs: 2 },
+    ],
+    readProjectFile: async () => null,
+  };
+  return { host, log, current: () => host.active() };
+}
+
+test("comando di impaginazione senza progetto aperto", async () => {
+  const { host } = fakeHost([makeProject(3)], null);
+  await assert.rejects(() => dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)] }] }), /Apri prima un progetto con open_project/);
+});
+
+test("open_project: più progetti con lo stesso nome, errore con i candidati", async () => {
+  const a = { ...makeProject(1), projectName: "Giusy 18 anni" };
+  const b = { ...makeProject(1), projectName: "Giusy matrimonio sorella" };
+  const { host } = fakeHost([a, b], null);
+  await assert.rejects(() => dispatchAgent(host, "open_project", { name: "giusy" }), (error: Error) => error.message.includes("Giusy 18 anni") && error.message.includes("Giusy matrimonio sorella"));
+  const opened = await dispatchAgent(host, "open_project", { name: "18 anni" });
+  assert.match(textOf(opened), /Giusy 18 anni/);
+  assert.equal(host.active()?.projectId, a.projectId);
+});
+
+test("open_project: nessun risultato, elenca i progetti", async () => {
+  const { host } = fakeHost([{ ...makeProject(1), projectName: "Rossi" }], null);
+  await assert.rejects(() => dispatchAgent(host, "open_project", { name: "Bianchi" }), /Rossi/);
+});
+
+test("open_project da file .filex-album.json", async () => {
+  const fromDisk = { ...makeProject(2), projectName: "Dal disco" };
+  const { host } = fakeHost([], null);
+  host.readProjectFile = async () => serializeAlbumProject(fromDisk);
+  const opened = await dispatchAgent(host, "open_project", { name: "E:\\Album\\dal-disco.filex-album.json" });
+  assert.match(textOf(opened), /Dal disco/);
+  assert.equal(host.active()?.projectName, "Dal disco");
+});
+
+test("build_album con replace: copia di sicurezza prima del commit", async () => {
+  const { host, log } = fakeHost([makeProject(6)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)] }] });
+  const result = await dispatchAgent(host, "build_album", { replace: true, spreads: [{ full: [R(1)] }, { left: [R(2)], right: [R(3)] }] });
+  const backupAt = log.indexOf("backup prima-di-ricostruire 1");
+  assert.ok(backupAt >= 0 && backupAt < log.lastIndexOf("commit"));
+  assert.match(textOf(result), /#1 rev=\S+ \| intero: DSC01001/);
+  assert.match(textOf(result), /#2 rev=\S+ \| sx: DSC01002 \| dx: DSC01003/);
+});
+
+test("indici da 1: insert, move, set e remove", async () => {
+  const { host, log, current } = fakeHost([makeProject(8)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)] }, { left: [R(1)] }] });
+  await dispatchAgent(host, "insert_spread", { at: 1, spreads: [{ left: [R(5)] }] });
+  assert.deepEqual(current()!.spreads.map((spread) => spread.areas[0].items[0].assetId), ["a5", "a0", "a1"]);
+  await dispatchAgent(host, "move_spread", { from: 1, to: 3 });
+  assert.deepEqual(current()!.spreads.map((spread) => spread.areas[0].items[0].assetId), ["a0", "a1", "a5"]);
+  const described = textOf(await dispatchAgent(host, "describe_spreads", {}));
+  const revision = /#2 rev=(\S+)/.exec(described)![1];
+  await dispatchAgent(host, "set_spread", { index: 2, revision, spread: { full: [R(1), R(7)] } });
+  assert.equal(current()!.spreads[1].split, "full");
+  await dispatchAgent(host, "remove_spread", { indexes: [3] });
+  assert.equal(current()!.spreads.length, 2);
+  assert.ok(log.some((line) => line.startsWith("backup prima-di-togliere")));
+});
+
+test("import_photos: tutte le sottocartelle o solo la cartella principale", async () => {
+  const { host, current } = fakeHost([makeProject(0)]);
+  const all = await dispatchAgent(host, "import_photos", { path: "E:\\Lavoro", chapter: "Cerimonia" });
+  assert.match(textOf(all), /2 foto importate/);
+  assert.equal(current()!.chapters[0].title, "Cerimonia");
+  assert.equal(current()!.chapters[0].assetIds.length, 2);
+  const { host: other, current: otherCurrent } = fakeHost([makeProject(0)]);
+  await dispatchAgent(other, "import_photos", { path: "E:\\Lavoro", subfolders: false });
+  assert.equal(otherCurrent()!.assets.length, 1);
+});
+
+test("set_chapters: crea, assegna e ordina", async () => {
+  const { host, current } = fakeHost([makeProject(4)]);
+  await dispatchAgent(host, "set_chapters", { chapters: [{ title: "Ricevimento", refs: [R(2), R(3)] }, { title: "Cerimonia", refs: [R(0)] }] });
+  assert.deepEqual(current()!.chapters.map((chapter) => chapter.title), ["Ricevimento", "Cerimonia"]);
+  await dispatchAgent(host, "set_chapters", { chapters: [{ title: "cerimonia", refs: [R(1)] }, { title: "Ricevimento" }] });
+  assert.deepEqual(current()!.chapters.map((chapter) => chapter.title), ["Cerimonia", "Ricevimento"]);
+  assert.deepEqual(current()!.chapters[0].assetIds.sort(), ["a0", "a1"]);
+});
+
+test("contact_sheet: 25 foto in ordine di scatto, immagine JPEG", async () => {
+  const { host, log } = fakeHost([makeProject(40)]);
+  const result = await dispatchAgent(host, "contact_sheet", { from: 25 });
+  assert.ok(log.includes("provino 15"));
+  assert.ok(result.some((part) => part.type === "image" && part.mimeType === "image/jpeg"));
+  assert.match(textOf(result), /DSC01025 … DSC01039/);
+});
+
+test("render_spreads da 1, note di stile e comando sconosciuto", async () => {
+  const { host, log } = fakeHost([makeProject(6)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)] }, { left: [R(1)] }, { left: [R(2)] }] });
+  await dispatchAgent(host, "render_spreads", { from: 2, count: 8 });
+  assert.ok(log.includes("anteprima 1,2"));
+  assert.match(textOf(await dispatchAgent(host, "get_style_notes", {})), /bianco e nero/);
+  await assert.rejects(() => dispatchAgent(host, "cancella_tutto", {}), /Comando sconosciuto/);
+});
