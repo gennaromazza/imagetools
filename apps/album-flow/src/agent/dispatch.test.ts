@@ -135,3 +135,15 @@ test("render_spreads da 1, note di stile e comando sconosciuto", async () => {
   assert.match(textOf(await dispatchAgent(host, "get_style_notes", {})), /bianco e nero/);
   await assert.rejects(() => dispatchAgent(host, "cancella_tutto", {}), /Comando sconosciuto/);
 });
+
+test("create_project: formato della pagina e stile delle foto", async () => {
+  const { host, current } = fakeHost([], null);
+  await dispatchAgent(host, "create_project", { name: "Rossi", pageWidthCm: 40, pageHeightCm: 30, fill: true, paddingCm: 0, gapCm: 0.1 });
+  const project = current()!;
+  assert.equal(project.settings.sheet.widthCm, 40);
+  assert.equal(project.settings.sheet.heightCm, 30);
+  assert.equal(project.settings.defaultStyle.mode, "fill");
+  assert.equal(project.settings.defaultStyle.paddingCm, 0);
+  assert.equal(project.settings.defaultStyle.gapCm, 0.1);
+  await assert.rejects(() => dispatchAgent(host, "create_project", { name: "Strano", pageWidthCm: 400, pageHeightCm: 30 }), /formato/i);
+});

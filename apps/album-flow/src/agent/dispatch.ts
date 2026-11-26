@@ -4,6 +4,8 @@ import { assignAssets, createChapter } from "../model/chapters";
 import { applyImport, folderGroups, planImport, type ImportCandidate } from "../model/import";
 import { sortAssets } from "../model/library";
 import { parseAlbumProject } from "../model/portability";
+import { DEFAULT_AREA_STYLE, DEFAULT_SHEET } from "../model/defaults";
+import { isValidFormat, sheetFromFormat } from "../model/formats";
 import { createEmptyProject, type Project } from "../model/project";
 import { stageLabel } from "../model/store";
 import type { LibraryAnalysis } from "../model/similar";
@@ -133,7 +135,17 @@ export async function dispatchAgent(host: AgentHost, tool: string, rawArgs: Reco
     case "open_project":
       return openProject(host, asString(args.name, "il nome del progetto"));
     case "create_project": {
-      const project = createEmptyProject(asString(args.name, "il nome del progetto"));
+      const width = asNumber(args.pageWidthCm);
+      const height = asNumber(args.pageHeightCm);
+      const format = Number.isFinite(width) || Number.isFinite(height) ? { widthCm: Number(args.pageWidthCm), heightCm: Number(args.pageHeightCm) } : null;
+      if (format && !isValidFormat(format)) throw new AgentError("Formato della pagina non valido: larghezza e altezza tra 5 e 100 cm.");
+      const style = {
+        ...DEFAULT_AREA_STYLE,
+        ...(typeof args.fill === "boolean" ? { mode: args.fill ? "fill" as const : "fit" as const } : {}),
+        ...(typeof args.paddingCm === "number" && args.paddingCm >= 0 && args.paddingCm <= 5 ? { paddingCm: args.paddingCm } : {}),
+        ...(typeof args.gapCm === "number" && args.gapCm >= 0 && args.gapCm <= 3 ? { gapCm: args.gapCm } : {}),
+      };
+      const project = createEmptyProject(asString(args.name, "il nome del progetto"), format ? sheetFromFormat(format) : DEFAULT_SHEET, style);
       host.addProject(project);
       return text(`Creato e aperto: ${project.projectName}. Importa le foto con import_photos.`);
     }

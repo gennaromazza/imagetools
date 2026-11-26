@@ -32,7 +32,7 @@ export const TOOL_DEFINITIONS = {
   status: { description: "Stato di Album Flow: progetto aperto, numero di foto, spread, capitoli e schede.", inputSchema: {} },
   list_projects: { description: "Elenco dei progetti di Album Flow (nome, foto, spread, fase).", inputSchema: {} },
   open_project: { description: "Apre un progetto per nome (anche parziale) o da un file .filex-album.json.", inputSchema: { name: z.string().min(1) } },
-  create_project: { description: "Crea un progetto vuoto e lo apre.", inputSchema: { name: z.string().min(1) } },
+  create_project: { description: "Crea un progetto vuoto e lo apre. Facoltativi: misura della pagina (la doppia è larga il doppio) e stile delle foto.", inputSchema: { name: z.string().min(1), pageWidthCm: z.number().min(5).max(100).optional(), pageHeightCm: z.number().min(5).max(100).optional(), fill: z.boolean().optional().describe("true = le foto riempiono la cella (ritaglio), false = foto intere"), paddingCm: z.number().min(0).max(5).optional(), gapCm: z.number().min(0).max(3).optional() } },
   list_folder: { description: "Conta le foto di una cartella e delle sottocartelle (solo lettura).", inputSchema: { path: z.string().min(1) } },
   import_photos: { description: "Importa nel progetto aperto le foto di una cartella; salta i doppioni. Facoltativo: capitolo di destinazione.", inputSchema: { path: z.string().min(1), chapter: z.string().optional(), subfolders: z.boolean().optional() } },
   set_chapters: { description: "Crea, rinomina e ordina i capitoli e vi assegna foto. L'ordine dell'elenco è l'ordine dei capitoli.", inputSchema: { chapters: z.array(z.object({ title: z.string().min(1), refs: z.array(z.string()).optional() }).strict()).min(1) } },
