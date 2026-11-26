@@ -1,4 +1,4 @@
-import type { AlbumAssetV2, AlbumItem, AlbumSpread, AreaFitMode } from "@photo-tools/shared-types";
+import type { AlbumArea, AlbumAssetV2, AlbumItem, AlbumSpread, AreaFitMode, AreaStyle } from "@photo-tools/shared-types";
 import { alignFactor, areaOuterRects, insetRect, layoutCells } from "../engine/geometry";
 import { estimateCost, generateLayoutsCached } from "../engine/generate";
 import { naturalRatios } from "../engine/tree";
@@ -136,6 +136,73 @@ export function momentSegments(assets: readonly AlbumAssetV2[], analysis: Librar
  * Costruisce l'album: gruppi per capitolo, aree scelte con il costo minore e layout con ritmo vario.
  * Con l'analisi della libreria (`analysis`) può usare una foto per gruppo di simili e non mescolare due momenti su una pagina.
  */
+export interface BuildAreaOptions {
+  /** Foto protagonista scelta da chi impagina (prevale su heroLargest). */
+  heroAssetId?: string;
+  /** Senza protagonista scelta: la foto con più stelle prende la cella più grande. */
+  heroLargest: boolean;
+  fitMode: AreaFitMode;
+}
+
+type Rect = { x: number; y: number; w: number; h: number };
+
+function buildAreaWith(style: AreaStyle, assets: readonly AlbumAssetV2[], rect: Rect, gapMm: number, options: BuildAreaOptions & { vary?: { lastKind: string; lastCount: number } }): { area: AlbumArea; kind: string } {
+  const items: AlbumItem[] = assets.map((asset) => createItem(asset.id));
+  const photos = items.map((item, index) => ({ id: item.id, aspect: itemAspect(assets[index]) }));
+  const candidates = generateLayoutsCached(photos, { rect, gapMm, limit: 8 });
+  let choice = 0;
+  const chosen = options.heroAssetId ? assets.findIndex((asset) => asset.id === options.heroAssetId) : -1;
+  const hero = chosen >= 0 ? chosen : options.heroLargest ? heroIndex(assets) : -1;
+  const heroArea = (tree: (typeof candidates)[number]["tree"]) => {
+    const cell = layoutCells(tree, rect, gapMm).cells.find((candidate) => candidate.itemId === items[hero].id);
+    return cell ? cell.rect.w * cell.rect.h : 0;
+  };
+  const heroIsLargest = (tree: (typeof candidates)[number]["tree"]) => {
+    const own = heroArea(tree);
+    return layoutCells(tree, rect, gapMm).cells.every((cell) => cell.rect.w * cell.rect.h <= own + 1e-6);
+  };
+  // Protagonista scelta da chi impagina: il miglior layout in cui la sua cella è la più grande della pagina.
+  // Se l'ordine delle foto non lo permette, il layout che le dà più spazio tra quelli che ritagliano poco.
+  let explicit = chosen >= 0 && candidates.length > 1 ? candidates.findIndex((candidate) => heroIsLargest(candidate.tree)) : -1;
+  if (chosen >= 0 && explicit < 0 && candidates.length > 1) {
+    explicit = 0;
+    candidates.forEach((candidate, index) => {
+      if (candidate.score <= candidates[0].score + HERO_TOLERANCE * 3 && heroArea(candidate.tree) > heroArea(candidates[explicit].tree) * 1.02) explicit = index;
+    });
+  }
+  if (explicit >= 0) {
+    choice = explicit;
+  } else if (hero >= 0 && candidates.length > 1) {
+    // La protagonista prende la cella più grande tra i layout che ritagliano quasi quanto il migliore.
+    let bestArea = heroArea(candidates[0].tree);
+    candidates.forEach((candidate, index) => {
+      if (index === 0 || candidate.score > candidates[0].score + HERO_TOLERANCE) return;
+      const area = heroArea(candidate.tree);
+      if (area > bestArea * 1.02) { bestArea = area; choice = index; }
+    });
+  } else if (options.vary && candidates.length > 1 && assets.length === options.vary.lastCount) {
+    const { lastKind } = options.vary;
+    const alternative = candidates.slice(0, 4).findIndex((candidate) => candidate.kind !== lastKind);
+    if (alternative > 0 && candidates[alternative].score <= candidates[0].score + 0.18) choice = alternative;
+  }
+  const picked = candidates[choice] ?? candidates[0];
+  // «Foto intera»: le divisioni si regolano sulle foto, così risultano allineate.
+  const aspects = new Map(items.map((item, index) => [item.id, itemAspect(assets[index])]));
+  const tree = picked && options.fitMode === "fit" ? naturalRatios(picked.tree, (id) => aspects.get(id) ?? 1.5, rect, gapMm, { borderMmOf: () => Math.max(0, style.borderCm * 10), align: alignFactor(style.align) }) : picked?.tree ?? null;
+  return { area: normalizeArea({ ...createArea(style), items, layout: tree, seed: choice }), kind: picked?.kind ?? "" };
+}
+
+/** Rettangolo utile (mm) di una pagina o del foglio intero, al netto del margine dello stile dell'album. */
+export function pageRect(project: Project, split: "half" | "full"): Rect {
+  return insetRect(areaOuterRects(project.settings.sheet, split)[0], project.settings.defaultStyle.paddingCm * 10);
+}
+
+/** Un'area impaginata con le foto indicate, nell'ordine dato, con il layout migliore del motore. */
+export function buildArea(project: Project, assets: readonly AlbumAssetV2[], rect: Rect, options: BuildAreaOptions): AlbumArea {
+  const style = { ...project.settings.defaultStyle, mode: options.fitMode };
+  return buildAreaWith(style, assets, rect, style.gapCm * 10, options).area;
+}
+
 export function autoBuildAlbum(project: Project, options: AutoBuildOptions, analysis?: LibraryAnalysis): Project {
   // Gli spread segnati come finiti non si toccano: le loro foto restano fuori dalla ricostruzione.
   // Gli spread finiti e quelli con una pagina bloccata non si ricostruiscono.
@@ -163,34 +230,10 @@ export function autoBuildAlbum(project: Project, options: AutoBuildOptions, anal
   let lastCount = 0;
 
   const makeArea = (assets: AlbumAssetV2[], rect: typeof halfRect) => {
-    const items: AlbumItem[] = assets.map((asset) => createItem(asset.id));
-    const photos = items.map((item, index) => ({ id: item.id, aspect: itemAspect(assets[index]) }));
-    const candidates = generateLayoutsCached(photos, { rect, gapMm, limit: 8 });
-    let choice = 0;
-    const hero = options.heroLargest ? heroIndex(assets) : -1;
-    if (hero >= 0 && candidates.length > 1) {
-      // La protagonista prende la cella più grande tra i layout che ritagliano quasi quanto il migliore.
-      const heroArea = (tree: (typeof candidates)[number]["tree"]) => {
-        const cell = layoutCells(tree, rect, gapMm).cells.find((candidate) => candidate.itemId === items[hero].id);
-        return cell ? cell.rect.w * cell.rect.h : 0;
-      };
-      let bestArea = heroArea(candidates[0].tree);
-      candidates.forEach((candidate, index) => {
-        if (index === 0 || candidate.score > candidates[0].score + HERO_TOLERANCE) return;
-        const area = heroArea(candidate.tree);
-        if (area > bestArea * 1.02) { bestArea = area; choice = index; }
-      });
-    } else if (options.varyLayouts && candidates.length > 1 && assets.length === lastCount) {
-      const alternative = candidates.slice(0, 4).findIndex((candidate) => candidate.kind !== lastKind);
-      if (alternative > 0 && candidates[alternative].score <= candidates[0].score + 0.18) choice = alternative;
-    }
-    const picked = candidates[choice] ?? candidates[0];
-    lastKind = picked?.kind ?? "";
+    const built = buildAreaWith(style, assets, rect, gapMm, { heroLargest: options.heroLargest, fitMode: options.fitMode, vary: options.varyLayouts ? { lastKind, lastCount } : undefined });
+    lastKind = built.kind;
     lastCount = assets.length;
-    // «Foto intera»: le divisioni si regolano sulle foto, così risultano allineate.
-    const aspects = new Map(items.map((item, index) => [item.id, itemAspect(assets[index])]));
-    const tree = picked && options.fitMode === "fit" ? naturalRatios(picked.tree, (id) => aspects.get(id) ?? 1.5, rect, gapMm, { borderMmOf: () => Math.max(0, style.borderCm * 10), align: alignFactor(style.align) }) : picked?.tree ?? null;
-    return normalizeArea({ ...createArea(style), items, layout: tree, seed: choice });
+    return built.area;
   };
 
   const emitHalf = (left: Unit | null, right: Unit | null) => {
