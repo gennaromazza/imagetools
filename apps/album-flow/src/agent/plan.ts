@@ -93,9 +93,11 @@ export function applyAlbumPlan(project: Project, plan: AlbumPlan): Project {
 
   const planIds = resolveRefs(project, orderedRefs);
   
-  if (!plan.replace) {
+  // Con «replace» restano gli spread protetti; le loro foto non si possono riusare.
+  const kept = plan.replace ? project.spreads.filter(isProtectedSpread) : project.spreads;
+  {
     const existingIds = new Set<string>();
-    for (const spread of project.spreads) {
+    for (const spread of kept) {
       for (const area of spread.areas) {
         for (const item of area.items) {
           existingIds.add(item.assetId);
@@ -114,7 +116,15 @@ export function applyAlbumPlan(project: Project, plan: AlbumPlan): Project {
   let spreads = [...project.spreads];
   
   if (plan.replace) {
-    spreads = newSpreads;
+    // Gli spread protetti tornano nella loro posizione; quelli nuovi riempiono gli altri posti, il resto in coda.
+    const queue = [...newSpreads];
+    spreads = [];
+    const protectedAt = project.spreads.map((spread, index) => ({ spread, index })).filter((entry) => isProtectedSpread(entry.spread));
+    let k = 0;
+    for (let position = 0; queue.length > 0 || k < protectedAt.length; position += 1) {
+      if (k < protectedAt.length && (protectedAt[k].index === position || queue.length === 0)) spreads.push(protectedAt[k++].spread);
+      else spreads.push(queue.shift()!);
+    }
   } else {
     let at = plan.at ?? spreads.length;
     if (at < 0) at = 0;
@@ -141,14 +151,27 @@ export function spreadRevision(spread: AlbumSpread): string {
   return (h >>> 0).toString(36);
 }
 
+/** Spread segnato come finito o con una pagina bloccata: l'AI non lo cambia (come Auto Build). */
+export const isProtectedSpread = (spread: AlbumSpread): boolean => Boolean(spread.done) || spread.areas.some((area) => area.locked);
+
+function spreadAt(project: Project, index: number): AlbumSpread {
+  if (!Number.isInteger(index) || index < 0 || index >= project.spreads.length) throw new AgentError(`Lo spread ${Number.isInteger(index) ? index + 1 : "?"} non esiste: l'album ne ha ${project.spreads.length}.`);
+  return project.spreads[index];
+}
+
+function checkRevision(spread: AlbumSpread, revision: string): void {
+  if (spreadRevision(spread) !== revision) throw new AgentError("Lo spread è cambiato: rileggi con describe_spreads.");
+}
+
+function refuseProtected(spread: AlbumSpread, index: number): void {
+  if (isProtectedSpread(spread)) throw new AgentError(`Lo spread ${index + 1} è segnato come finito o ha una pagina bloccata: il fotografo deve sbloccarlo in Album Flow prima di cambiarlo.`);
+}
+
 // Riscrive un singolo spread
 export function setSpread(project: Project, index: number, revision: string, spread: PlanSpread): Project {
-  if (index < 0 || index >= project.spreads.length) {
-    throw new AgentError(`Lo spread ${index} non esiste.`);
-  }
-  if (spreadRevision(project.spreads[index]) !== revision) {
-    throw new AgentError("Lo spread è cambiato: rileggi con describe_spreads.");
-  }
+  const current = spreadAt(project, index);
+  checkRevision(current, revision);
+  refuseProtected(current, index);
   
   const refs = [...(spread.full || []), ...(spread.left || []), ...(spread.right || [])];
   
@@ -190,10 +213,9 @@ export function setSpread(project: Project, index: number, revision: string, spr
 }
 
 // Sposta uno spread
-export function moveSpread(project: Project, from: number, to: number): Project {
-  if (from < 0 || from >= project.spreads.length || to < 0 || to >= project.spreads.length) {
-    throw new AgentError("Indice spread fuori limite.");
-  }
+export function moveSpread(project: Project, from: number, to: number, revision: string): Project {
+  checkRevision(spreadAt(project, from), revision);
+  spreadAt(project, to);
   const spreads = [...project.spreads];
   const [moved] = spreads.splice(from, 1);
   spreads.splice(to, 0, moved);
@@ -201,13 +223,13 @@ export function moveSpread(project: Project, from: number, to: number): Project 
 }
 
 // Rimuove gli spread indicati
-export function removeSpreads(project: Project, indexes: number[]): Project {
-  for (const idx of indexes) {
-    if (idx < 0 || idx >= project.spreads.length) {
-      throw new AgentError("Indice spread fuori limite.");
-    }
+export function removeSpreads(project: Project, entries: Array<{ index: number; revision: string }>): Project {
+  for (const { index, revision } of entries) {
+    const spread = spreadAt(project, index);
+    checkRevision(spread, revision);
+    refuseProtected(spread, index);
   }
-  const toRemove = new Set(indexes);
+  const toRemove = new Set(entries.map((entry) => entry.index));
   const spreads = project.spreads.filter((_, i) => !toRemove.has(i));
   return { ...project, spreads, updatedAt: nowIso() };
 }
@@ -219,6 +241,8 @@ export function swapPhoto(project: Project, outRef: string, inRef: string): Proj
   const target = items.find((item) => item.assetId === outId);
   if (!target) throw new AgentError(`La foto ${outRef} non è impaginata.`);
   if (items.some((item) => item.assetId === inId)) throw new AgentError(`La foto ${inRef} è già impaginata.`);
+  const targetIndex = project.spreads.findIndex((spread) => spread.areas.some((area) => area.items.some((item) => item.id === target.id)));
+  refuseProtected(project.spreads[targetIndex], targetIndex);
   if (target.locked) throw new AgentError(`La foto ${outRef} è bloccata: sbloccala in Album Flow per sostituirla.`);
   // Stessa operazione del rilascio sulla cella: posizione mantenuta, inquadratura e layout riallineati.
   return { ...replaceItemAsset(project, target.id, inId), updatedAt: nowIso() };

@@ -69,6 +69,8 @@ export function registerAlbumFlowAgent(getWindow: () => BrowserWindowInstance | 
 
   /** Dopo un aggiornamento che sposta l'eseguibile, la voce già presente si riallinea da sola. */
   const refreshClaudeDesktop = () => {
+    // Solo l'app installata: una build di sviluppo riscriverebbe la voce con il proprio electron.exe.
+    if (!app.isPackaged) return;
     try { if (setupMatches(readConfig(), setup()) === "different") writeClaudeDesktop(); } catch { /* resta la configurazione di prima */ }
   };
 

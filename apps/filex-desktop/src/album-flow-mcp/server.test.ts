@@ -90,3 +90,20 @@ test("createPipeCaller: Album Flow chiuso e nessun avvio possibile", async () =>
   assert.equal(response.ok, false);
   assert.match((response.content[0] as { text: string }).text, /Album Flow non è aperto/);
 });
+
+test("createPipeCaller: connessione caduta a comando consegnato, niente riavvio né ripetizione", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "af-mcp-"));
+  const endpointFile = join(dir, "endpoint.json");
+  let delivered = 0;
+  const bridge = await startAgentBridge({ pipePath: agentPipePath(`mcp-drop-${process.pid}-${Date.now()}`, process.platform, dir), endpointFile, forward: () => { delivered += 1; return new Promise(() => undefined); } });
+  let launched = 0;
+  const call = createPipeCaller({ endpointFile, launchExe: "album-flow.exe", launchWaitMs: 2000, launch: () => { launched += 1; } });
+  const pending = call("build_album", { spreads: [] });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  await bridge.close();
+  const response = await pending;
+  assert.equal(response.ok, false);
+  assert.match((response.content[0] as { text: string }).text, /durante il comando/);
+  assert.equal(launched, 0);
+  assert.equal(delivered, 1);
+});

@@ -18,6 +18,21 @@ export function gridLayout(count: number, columns: number, cellW: number, cellH:
   return Array.from({ length: count }, (_, index) => ({ x: (index % columns) * cellW, y: Math.floor(index / columns) * (cellH + labelH), w: cellW, h: cellH }));
 }
 
+const SPREAD_LABEL = 22;
+const SPREAD_GUTTER = 8;
+
+/** Misure dell'anteprima di più spread: le tessere si rimpiccioliscono finché tutto sta entro il lato massimo. */
+export function spreadSheetSize(count: number, spreadAspect: number): { columns: number; rows: number; tileW: number; tileH: number; label: number; gutter: number; width: number; height: number } {
+  const columns = count > 1 ? 2 : 1;
+  const rows = Math.ceil(count / columns);
+  const aspect = spreadAspect > 0 && Number.isFinite(spreadAspect) ? spreadAspect : 2;
+  const byWidth = (MAX_IMAGE_SIDE - (columns - 1) * SPREAD_GUTTER) / columns;
+  const byHeight = ((MAX_IMAGE_SIDE - rows * SPREAD_LABEL) / rows) * aspect;
+  const tileW = Math.floor(Math.min(SPREAD_TILE_WIDTH, byWidth, byHeight));
+  const tileH = Math.floor(tileW / aspect);
+  return { columns, rows, tileW, tileH, label: SPREAD_LABEL, gutter: SPREAD_GUTTER, width: columns * tileW + (columns - 1) * SPREAD_GUTTER, height: rows * (tileH + SPREAD_LABEL) };
+}
+
 // ---------------------------------------------------------------------------
 // Disegno nel renderer (canvas). Le dipendenze del browser si caricano solo qui, così la parte pura si prova in Node.
 // ---------------------------------------------------------------------------
@@ -127,13 +142,9 @@ export function createAgentImaging(): AgentImaging {
       const { designForExport, embedSpreadAssets, spreadPixelSize } = await import("../render/export");
       const { renderSpreadSvg } = await import("../render/spread-svg");
       const size = spreadPixelSize(project, 72);
-      const tileW = SPREAD_TILE_WIDTH;
-      const tileH = Math.round((tileW * size.height) / size.width);
-      const columns = indexes.length > 1 ? 2 : 1;
-      const label = 22;
+      const { columns, tileW, tileH, label, gutter, width, height } = spreadSheetSize(indexes.length, size.width / size.height);
       const cells = gridLayout(indexes.length, columns, tileW, tileH, label);
-      const rows = Math.ceil(indexes.length / columns);
-      const { canvas, context } = canvasOf(columns * tileW + (columns - 1) * 8, rows * (tileH + label));
+      const { canvas, context } = canvasOf(width, height);
       context.fillStyle = "#1f2421";
       context.fillRect(0, 0, canvas.width, canvas.height);
       for (const [position, index] of indexes.entries()) {
@@ -143,7 +154,7 @@ export function createAgentImaging(): AgentImaging {
         const svg = renderSpreadSvg(project, spread, assets, { forPrint: true, design: await designForExport(spread) }, index);
         const image = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
         const box = cells[position];
-        const x = box.x + (position % columns) * 8;
+        const x = box.x + (position % columns) * gutter;
         if (image) { context.fillStyle = "#ffffff"; context.fillRect(x, box.y, tileW, tileH); context.drawImage(image, x, box.y, tileW, tileH); }
         context.fillStyle = "#f2ece5";
         context.font = "15px -apple-system, 'Segoe UI', sans-serif";

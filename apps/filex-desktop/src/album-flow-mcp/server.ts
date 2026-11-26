@@ -64,6 +64,8 @@ export interface PipeCallerOptions {
   launchWaitMs?: number;
   /** Attesa massima per una risposta (predefinito 130 s, poco più del limite di Album Flow). */
   responseWaitMs?: number;
+  /** Avvio di Album Flow (sostituibile nei test). */
+  launch?: (exe: string) => void;
 }
 
 interface Endpoint { pipe: string; token: string }
@@ -79,15 +81,26 @@ function readEndpoint(file: string): Endpoint | null {
   }
 }
 
-/** Una richiesta su una connessione nuova; rifiuta se la pipe non risponde (Album Flow chiuso o file endpoint vecchio). */
+/**
+ * Una richiesta su una connessione nuova. Rifiuta solo se la pipe non risponde (Album Flow chiuso o file endpoint vecchio):
+ * se la connessione cade dopo l'invio, il comando può essere già stato eseguito e non va né ripetuto né seguito da un riavvio.
+ */
 function sendOnce(endpoint: Endpoint, id: string, tool: string, args: unknown, waitMs: number): Promise<DesktopAgentResponse> {
   return new Promise((resolve, reject) => {
     const socket = connect(endpoint.pipe);
     let buffer = "";
     let answered = false;
-    const timer = setTimeout(() => { socket.destroy(); resolve(notOpen(id, "Album Flow non ha risposto in tempo.")); }, waitMs);
+    let sent = false;
+    const timer = setTimeout(() => { answered = true; socket.destroy(); resolve(notOpen(id, "Album Flow non ha risposto in tempo.")); }, waitMs);
+    const ended = (error: Error) => {
+      clearTimeout(timer);
+      if (answered) return;
+      answered = true;
+      if (sent) resolve(notOpen(id, "La connessione con Album Flow si è chiusa durante il comando (app chiusa o connettore spento): controlla con status e describe_spreads prima di riprovare."));
+      else reject(error);
+    };
     socket.setEncoding("utf8");
-    socket.on("connect", () => socket.write(`${JSON.stringify({ token: endpoint.token, id, tool, args })}\n`));
+    socket.on("connect", () => { sent = true; socket.write(`${JSON.stringify({ token: endpoint.token, id, tool, args })}\n`); });
     socket.on("data", (chunk: string) => {
       buffer += chunk;
       let end = buffer.indexOf("\n");
@@ -101,8 +114,8 @@ function sendOnce(endpoint: Endpoint, id: string, tool: string, args: unknown, w
         end = buffer.indexOf("\n");
       }
     });
-    socket.on("error", (error) => { clearTimeout(timer); if (!answered) reject(error); });
-    socket.on("close", () => { clearTimeout(timer); if (!answered) reject(new Error("Connessione chiusa da Album Flow.")); });
+    socket.on("error", (error) => ended(error));
+    socket.on("close", () => ended(new Error("Connessione chiusa da Album Flow.")));
   });
 }
 
@@ -112,7 +125,9 @@ function launch(exe: string): void {
   // L'Electron che esegue questo script ha ELECTRON_RUN_AS_NODE: Album Flow deve partire come app, non come Node.
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  spawn(exe, [], { detached: true, stdio: "ignore", env, windowsHide: false }).unref();
+  const child = spawn(exe, [], { detached: true, stdio: "ignore", env, windowsHide: false });
+  child.on("error", () => undefined);
+  child.unref();
 }
 
 export function createPipeCaller(options: PipeCallerOptions): AgentCall {
@@ -128,7 +143,7 @@ export function createPipeCaller(options: PipeCallerOptions): AgentCall {
     const first = await attempt();
     if (first) return first;
     if (!options.launchExe) return notOpen(id, "Album Flow non è aperto (o il connettore AI è spento): aprilo, accendi il connettore e riprova.");
-    launch(options.launchExe);
+    (options.launch ?? launch)(options.launchExe);
     const deadline = Date.now() + launchWaitMs;
     while (Date.now() < deadline) {
       await pause(1000);

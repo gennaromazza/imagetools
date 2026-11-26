@@ -16,3 +16,14 @@ test("il provino di 25 foto resta entro il lato massimo per l'AI", () => {
   assert.ok(rows * (cell + label) <= MAX_IMAGE_SIDE);
   assert.equal(MAX_IMAGE_SIDE, 1568);
 });
+
+test("spreadSheetSize: 8 spread entrano interi per pagine quadrate e verticali", async () => {
+  const { spreadSheetSize } = await import("./imaging");
+  for (const spreadAspect of [2, 1.5, 80 / 30]) {
+    const size = spreadSheetSize(8, spreadAspect);
+    assert.ok(size.width <= MAX_IMAGE_SIDE && size.height <= MAX_IMAGE_SIDE, `aspetto ${spreadAspect}: ${size.width}×${size.height}`);
+    assert.equal(size.rows * size.columns >= 8, true);
+    assert.ok(Math.abs(size.tileW / size.tileH - spreadAspect) < 0.02);
+  }
+  assert.equal(spreadSheetSize(1, 2).columns, 1);
+});

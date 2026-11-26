@@ -111,9 +111,10 @@ test("setSpread: rifà uno spread, rifiuta una revisione vecchia", () => {
 
 test("moveSpread e removeSpreads", () => {
   const start = applyAlbumPlan(makeProject(6), { spreads: [{ left: [R(0)] }, { left: [R(1)] }, { left: [R(2)] }] });
-  assert.deepEqual(moveSpread(start, 0, 2).spreads.map((spread) => spread.areas[0].items[0].assetId), ["a1", "a2", "a0"]);
-  assert.deepEqual(removeSpreads(start, [0, 2]).spreads.map((spread) => spread.areas[0].items[0].assetId), ["a1"]);
-  assert.throws(() => removeSpreads(start, [7]), AgentError);
+  const rev = (i: number) => spreadRevision(start.spreads[i]);
+  assert.deepEqual(moveSpread(start, 0, 2, rev(0)).spreads.map((spread) => spread.areas[0].items[0].assetId), ["a1", "a2", "a0"]);
+  assert.deepEqual(removeSpreads(start, [{ index: 0, revision: rev(0) }, { index: 2, revision: rev(2) }]).spreads.map((spread) => spread.areas[0].items[0].assetId), ["a1"]);
+  assert.throws(() => removeSpreads(start, [{ index: 7, revision: "x" }]), /Lo spread 8 non esiste/);
 });
 
 test("swapPhoto: la foto nuova prende il posto della vecchia", () => {
@@ -125,4 +126,33 @@ test("swapPhoto: la foto nuova prende il posto della vecchia", () => {
   assert.equal(after.id, before.id);
   assertProjectInvariants(swapped, "scambio");
   assert.throws(() => swapPhoto(swapped, R(5), R(6)), AgentError);
+});
+
+// ---------------------------------------------------------------- spread protetti e revisioni (revisione finale)
+
+const protect = (project: Project, index: number, how: "done" | "locked"): Project => ({
+  ...project,
+  spreads: project.spreads.map((spread, i) => (i !== index ? spread : how === "done" ? { ...spread, done: true } : { ...spread, areas: spread.areas.map((area, a) => (a === 0 ? { ...area, locked: true } : area)) })),
+});
+
+test("spread finito o con pagina bloccata: setSpread, removeSpreads e swapPhoto rifiutano", () => {
+  const start = protect(protect(applyAlbumPlan(makeProject(10), { spreads: [{ left: [R(0)] }, { left: [R(1)] }, { left: [R(2)] }] }), 0, "done"), 1, "locked");
+  assert.throws(() => setSpread(start, 0, spreadRevision(start.spreads[0]), { left: [R(5)] }), /finito|bloccata/);
+  assert.throws(() => removeSpreads(start, [{ index: 1, revision: spreadRevision(start.spreads[1]) }]), /finito|bloccata/);
+  assert.throws(() => swapPhoto(start, R(0), R(9)), /finito|bloccata/);
+  assert.equal(removeSpreads(start, [{ index: 2, revision: spreadRevision(start.spreads[2]) }]).spreads.length, 2);
+});
+
+test("replace: gli spread protetti restano al loro posto, le loro foto non si riusano", () => {
+  const start = protect(applyAlbumPlan(makeProject(10), { spreads: [{ left: [R(0)] }, { left: [R(1)] }, { left: [R(2)] }] }), 1, "done");
+  const rebuilt = applyAlbumPlan(start, { replace: true, spreads: [{ left: [R(5)] }, { left: [R(6)] }, { left: [R(7)] }] });
+  assert.deepEqual(rebuilt.spreads.map((spread) => spread.areas[0].items[0]?.assetId), ["a5", "a1", "a6", "a7"]);
+  assert.throws(() => applyAlbumPlan(start, { replace: true, spreads: [{ left: [R(1)] }] }), (error: unknown) => error instanceof AgentError && error.message.includes(R(1)));
+});
+
+test("moveSpread e removeSpreads vogliono la revisione letta", () => {
+  const start = applyAlbumPlan(makeProject(6), { spreads: [{ left: [R(0)] }, { left: [R(1)] }, { left: [R(2)] }] });
+  assert.throws(() => moveSpread(start, 0, 2, "vecchia"), /Lo spread è cambiato/);
+  assert.throws(() => removeSpreads(start, [{ index: 0, revision: "vecchia" }]), /Lo spread è cambiato/);
+  assert.deepEqual(moveSpread(start, 0, 2, spreadRevision(start.spreads[0])).spreads.map((spread) => spread.areas[0].items[0].assetId), ["a1", "a2", "a0"]);
 });

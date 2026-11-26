@@ -88,13 +88,16 @@ test("indici da 1: insert, move, set e remove", async () => {
   await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)] }, { left: [R(1)] }] });
   await dispatchAgent(host, "insert_spread", { at: 1, spreads: [{ left: [R(5)] }] });
   assert.deepEqual(current()!.spreads.map((spread) => spread.areas[0].items[0].assetId), ["a5", "a0", "a1"]);
-  await dispatchAgent(host, "move_spread", { from: 1, to: 3 });
+  const revisionOf = async (n: number) => new RegExp(`#${n} rev=(\\S+)`).exec(textOf(await dispatchAgent(host, "describe_spreads", {})))![1];
+  await dispatchAgent(host, "move_spread", { from: 1, to: 3, revision: await revisionOf(1) });
   assert.deepEqual(current()!.spreads.map((spread) => spread.areas[0].items[0].assetId), ["a0", "a1", "a5"]);
   const described = textOf(await dispatchAgent(host, "describe_spreads", {}));
   const revision = /#2 rev=(\S+)/.exec(described)![1];
   await dispatchAgent(host, "set_spread", { index: 2, revision, spread: { full: [R(1), R(7)] } });
   assert.equal(current()!.spreads[1].split, "full");
-  await dispatchAgent(host, "remove_spread", { indexes: [3] });
+  await assert.rejects(() => dispatchAgent(host, "remove_spread", { spreads: [{ index: 9, revision: "x" }] }), /Lo spread 9 non esiste/);
+  assert.ok(!log.some((line) => line.startsWith("backup prima-di-togliere")));
+  await dispatchAgent(host, "remove_spread", { spreads: [{ index: 3, revision: await revisionOf(3) }] });
   assert.equal(current()!.spreads.length, 2);
   assert.ok(log.some((line) => line.startsWith("backup prima-di-togliere")));
 });
@@ -146,4 +149,16 @@ test("create_project: formato della pagina e stile delle foto", async () => {
   assert.equal(project.settings.defaultStyle.paddingCm, 0);
   assert.equal(project.settings.defaultStyle.gapCm, 0.1);
   await assert.rejects(() => dispatchAgent(host, "create_project", { name: "Strano", pageWidthCm: 400, pageHeightCm: 30 }), /formato/i);
+});
+
+test("open_project da file con lo stesso album già presente: si apre una copia, l'originale resta", async () => {
+  const local = { ...makeProject(3), projectName: "Rossi" };
+  const { host } = fakeHost([local], null);
+  host.readProjectFile = async () => serializeAlbumProject({ ...local, spreads: [] });
+  const opened = await dispatchAgent(host, "open_project", { name: "E:\rossi.filex-album.json" });
+  assert.match(textOf(opened), /copia/);
+  assert.equal(host.projects().length, 2);
+  assert.ok(host.projects().some((project) => project.projectId === local.projectId && project.projectName === "Rossi"));
+  assert.notEqual(host.active()?.projectId, local.projectId);
+  assert.match(host.active()!.projectName, /Rossi \(da file\)/);
 });

@@ -6,6 +6,7 @@ import { sortAssets } from "../model/library";
 import { parseAlbumProject } from "../model/portability";
 import { DEFAULT_AREA_STYLE, DEFAULT_SHEET } from "../model/defaults";
 import { isValidFormat, sheetFromFormat } from "../model/formats";
+import { newId } from "../model/ids";
 import { createEmptyProject, type Project } from "../model/project";
 import { stageLabel } from "../model/store";
 import type { LibraryAnalysis } from "../model/similar";
@@ -67,9 +68,13 @@ async function openProject(host: AgentHost, name: string): Promise<DesktopAgentC
   if (/\.filex-album\.json$/i.test(name)) {
     const raw = await host.readProjectFile(name);
     if (raw === null) throw new AgentError(`Non riesco a leggere il file ${name}.`);
-    const project = parseAlbumProject(raw);
+    const parsed = parseAlbumProject(raw);
+    // Un album che esiste già non si sostituisce mai: si apre una copia accanto (come il ripristino da Drive).
+    const exists = host.projects().some((project) => project.projectId === parsed.projectId);
+    const now = new Date().toISOString();
+    const project = exists ? { ...parsed, projectId: newId("album"), projectName: `${parsed.projectName} (da file)`, createdAt: now, updatedAt: now } : parsed;
     host.addProject(project);
-    return text(`Aperto dal file: ${projectLine(project)}`);
+    return text(`${exists ? "L'album era già in Album Flow: ho aperto una copia, l'originale resta com'è. " : ""}Aperto dal file: ${projectLine(project)}`);
   }
   const all = host.projects();
   const wanted = name.toLocaleLowerCase();
@@ -211,15 +216,18 @@ export async function dispatchAgent(host: AgentHost, tool: string, rawArgs: Reco
       return text(describeSpreads(next, index, 1));
     }
     case "move_spread": {
-      const next = change(host, (project) => moveSpread(project, asNumber(args.from) - 1, asNumber(args.to) - 1));
+      const next = change(host, (project) => moveSpread(project, asNumber(args.from) - 1, asNumber(args.to) - 1, asString(args.revision, "la revisione dello spread da spostare")));
       return text(describeSpreads(next));
     }
     case "remove_spread": {
       const project = requireActive(host);
-      const indexes = (Array.isArray(args.indexes) ? args.indexes : []).map((value) => asNumber(value) - 1);
+      const entries = (Array.isArray(args.spreads) ? args.spreads : []).map((entry) => ({ index: asNumber(asObject(entry).index) - 1, revision: String(asObject(entry).revision ?? "") }));
+      if (entries.length === 0) throw new AgentError("Manca l'elenco degli spread da togliere.");
+      // Prima si controlla (indici, revisioni, protezioni), poi la copia di sicurezza: un errore non consuma copie.
+      removeSpreads(project, entries);
       await host.backup(project, "prima-di-togliere");
-      const next = change(host, (current) => removeSpreads(current, indexes));
-      return text(`Spread tolti: ${indexes.length}. Ora ${next.spreads.length} spread.`);
+      const next = change(host, (current) => removeSpreads(current, entries));
+      return text(`Spread tolti: ${new Set(entries.map((entry) => entry.index)).size}. Ora ${next.spreads.length} spread.`);
     }
     case "swap_photo": {
       const next = change(host, (project) => swapPhoto(project, asString(args.out, "la foto da togliere"), asString(args.in, "la foto da mettere")));

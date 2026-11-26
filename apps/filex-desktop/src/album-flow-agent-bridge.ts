@@ -44,13 +44,15 @@ function sameToken(expected: Buffer, received: unknown): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-function withTimeout(promise: Promise<DesktopAgentResponse>, id: string, ms: number): Promise<DesktopAgentResponse> {
+/** Comandi in corso: alla chiusura del canale si chiudono tutti, così nessun timer resta acceso. */
+type Pending = Set<(response: DesktopAgentResponse) => void>;
+
+function withTimeout(promise: Promise<DesktopAgentResponse>, id: string, ms: number, pending: Pending): Promise<DesktopAgentResponse> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(failure(id, `Album Flow non ha risposto in tempo (tempo scaduto dopo ${Math.round(ms / 1000)} s).`)), ms);
-    promise.then(
-      (response) => { clearTimeout(timer); resolve(response); },
-      (error: unknown) => { clearTimeout(timer); resolve(failure(id, error instanceof Error ? error.message : "Comando non riuscito.")); },
-    );
+    const finish = (response: DesktopAgentResponse) => { clearTimeout(timer); pending.delete(finish); resolve(response); };
+    const timer = setTimeout(() => finish(failure(id, `Album Flow non ha risposto in tempo (tempo scaduto dopo ${Math.round(ms / 1000)} s).`)), ms);
+    pending.add(finish);
+    promise.then(finish, (error: unknown) => finish(failure(id, error instanceof Error ? error.message : "Comando non riuscito.")));
   });
 }
 
@@ -66,6 +68,7 @@ export async function startAgentBridge(options: AgentBridgeOptions): Promise<Age
   const expected = Buffer.from(token, "utf8");
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const sockets = new Set<Socket>();
+  const pending: Pending = new Set();
   let lastAction: string | null = null;
   let lastAt = 0;
   let listening = false;
@@ -86,7 +89,7 @@ export async function startAgentBridge(options: AgentBridgeOptions): Promise<Age
     lastAction = message.tool;
     lastAt = Date.now();
     options.onActivity?.(message.tool);
-    return withTimeout(Promise.resolve().then(() => options.forward({ id, tool: message.tool as string, args })), id, timeoutMs);
+    return withTimeout(Promise.resolve().then(() => options.forward({ id, tool: message.tool as string, args })), id, timeoutMs, pending);
   };
 
   const server: Server = createServer((socket) => {
@@ -140,6 +143,7 @@ export async function startAgentBridge(options: AgentBridgeOptions): Promise<Age
       if (!listening) return;
       listening = false;
       rmSync(options.endpointFile, { force: true });
+      for (const finish of [...pending]) finish(failure("", "Il connettore AI è stato spento in Album Flow."));
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       if (process.platform !== "win32") rmSync(options.pipePath, { force: true });
