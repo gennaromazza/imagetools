@@ -1014,3 +1014,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .present__progress { display: block; width: min(320px, 50vw); height: 3px; margin: 0 auto 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .present__progress > span { display: block; height: 100%; background: var(--accent); transition: width 0.3s ease; }
 @media (prefers-reduced-motion: reduce) { .present__book--next, .present__book--prev { animation: none; } }
+
+/* Connettore AI (MCP) */
+.agent-connect { display: grid; gap: 14px; }
+.agent-connect__row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.agent-connect__step { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-panel-soft); }
+.agent-connect__step h3 { margin: 0; font-size: 14px; }
+.agent-connect__step p { margin: 0; }
+.agent-connect__copy { display: flex; gap: 8px; align-items: flex-start; }
+.agent-connect__code { flex: 1; margin: 0; padding: 10px; max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-all; font: 12px/1.45 Consolas, Menlo, monospace; color: var(--text-muted); background: var(--bg-deep); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.agent-connect__examples { margin: 0; padding-left: 18px; color: var(--text-muted); }
+.agent-connect__notes { width: 100%; resize: vertical; font: inherit; color: var(--text); background: var(--bg-deep); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
+.agent-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--text-faint); }
+.agent-dot--wait { background: var(--warn); }
+.agent-dot--on { background: var(--success); box-shadow: 0 0 0 3px rgba(142, 178, 142, 0.18); }

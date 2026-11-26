@@ -58,6 +58,7 @@ import { addAlternatives, addAlternativesRefusal, chooseAlternative, cycleAltern
 import { clearSimilarityOverrides, detachPhoto, joinPhotos, separatePhotos } from "../model/similarityOverrides";
 import { SUGGESTED_TAB } from "./LibraryDock";
 import type { WorkspaceAgent } from "../agent/useAgentBridge";
+import { AgentConnectDialog, agentAvailable, useAgentStatus } from "./AgentConnectDialog";
 
 const isTyping = (target: EventTarget | null) => {
   const element = target as HTMLElement | null;
@@ -205,6 +206,8 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   analysisRef.current = analysis;
   // Connettore AI: i comandi dell'AI passano dalla stessa cronologia dei pulsanti (Ctrl+Z li annulla uno per uno).
   const projectId = project.projectId;
+  const [connecting, setConnecting] = useState(false);
+  const agentStatus = useAgentStatus(agentAvailable());
   useEffect(() => {
     if (!onAgent) return undefined;
     onAgent({
@@ -1155,6 +1158,8 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
         <button type="button" className="btn" onClick={() => setDialog("autobuild")} disabled={!hasPhotos} title="Auto Build (Ctrl/⌘+B)"><Icon name="wand" size={16} /> Auto Build</button>
         <IconButton icon="play" label="Anteprima per il cliente (F5)" onClick={() => setPresenting(true)} disabled={count === 0} size={20} className="icon-btn--round" />
         <button type="button" className="btn btn--primary" onClick={() => setDialog("export")} disabled={count === 0} title="Esporta (Ctrl/⌘+E)"><Icon name="export" size={16} /> Esporta</button>
+        {agentAvailable() ? <button type="button" className="btn btn--ghost" onClick={() => setConnecting(true)} title={agentStatus?.clientConnected ? "L'AI è collegata e può modificare questo album" : "Collega la tua intelligenza artificiale"}><span className={`agent-dot${agentStatus?.enabled ? (agentStatus.clientConnected ? " agent-dot--on" : " agent-dot--wait") : ""}`} aria-hidden="true" /> AI</button> : null}
+        {connecting ? <AgentConnectDialog onClose={() => setConnecting(false)} /> : null}
         <button type="button" className="btn btn--ghost" onClick={() => setDialog("shortcuts")} title="Guida con esempi e scorciatoie (?)"><Icon name="keyboard" size={16} /> Guida</button>
       </header>
 
