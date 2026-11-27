@@ -11,6 +11,9 @@ export { AgentError };
 export interface PlanSpread { left?: string[]; right?: string[]; full?: string[]; hero?: string[] }
 export interface AlbumPlan { spreads: PlanSpread[]; replace?: boolean; at?: number }
 
+/** Le pagine impaginate dall'AI riempiono lo spazio: con «Foto intera» resterebbe molto bianco ai lati. */
+const AGENT_FIT = "fill" as const;
+
 // Genera uno spread dal plan
 export function buildSpread(project: Project, plan: PlanSpread): AlbumSpread {
   const { full, left, right, hero } = plan;
@@ -49,7 +52,7 @@ export function buildSpread(project: Project, plan: PlanSpread): AlbumSpread {
     areas.push(buildArea(project, getAssets(full), rect, { 
       heroAssetId: getHero(full), 
       heroLargest: true, 
-      fitMode: project.settings.defaultStyle.mode 
+      fitMode: AGENT_FIT
     }));
   } else {
     for (const refs of [left, right]) {
@@ -57,7 +60,7 @@ export function buildSpread(project: Project, plan: PlanSpread): AlbumSpread {
         areas.push(buildArea(project, getAssets(refs), rect, { 
           heroAssetId: getHero(refs), 
           heroLargest: true, 
-          fitMode: project.settings.defaultStyle.mode 
+          fitMode: AGENT_FIT
         }));
       } else {
         areas.push(createArea(project.settings.defaultStyle));

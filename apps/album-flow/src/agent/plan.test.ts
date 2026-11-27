@@ -156,3 +156,10 @@ test("moveSpread e removeSpreads vogliono la revisione letta", () => {
   assert.throws(() => removeSpreads(start, [{ index: 0, revision: "vecchia" }]), /Lo spread è cambiato/);
   assert.deepEqual(moveSpread(start, 0, 2, spreadRevision(start.spreads[0])).spreads.map((spread) => spread.areas[0].items[0].assetId), ["a1", "a2", "a0"]);
 });
+
+test("applyAlbumPlan: le pagine dell'AI riempiono lo spazio anche se l'album è in «Foto intera»", () => {
+  const base = makeProject(3);
+  const project = { ...base, settings: { ...base.settings, defaultStyle: { ...base.settings.defaultStyle, mode: "fit" as const } } };
+  const next = applyAlbumPlan(project, { spreads: [{ left: ["DSC01000"], right: ["DSC01001", "DSC01002"] }] });
+  assert.deepEqual(next.spreads[0].areas.map((area) => area.style.mode), ["fill", "fill"]);
+});
