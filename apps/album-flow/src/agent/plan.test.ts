@@ -5,6 +5,7 @@ import { assertProjectInvariants, makeProject } from "../model/fixtures";
 import type { Project } from "../model/project";
 import { AgentError, applyAlbumPlan, moveSpread, removeSpreads, setSpread, spreadRevision, swapPhoto } from "./plan";
 import { photoRefs, refOf } from "./refs";
+import { listPageLayouts, pageReport, setPageLayout, setPagesStyle } from "./layouts";
 
 // I nomi delle foto di prova sono DSC01000, DSC01001, …
 const R = (index: number) => `DSC${String(1000 + index).padStart(5, "0")}`;
@@ -157,9 +158,67 @@ test("moveSpread e removeSpreads vogliono la revisione letta", () => {
   assert.deepEqual(moveSpread(start, 0, 2, spreadRevision(start.spreads[0])).spreads.map((spread) => spread.areas[0].items[0].assetId), ["a1", "a2", "a0"]);
 });
 
-test("applyAlbumPlan: le pagine dell'AI riempiono lo spazio anche se l'album è in «Foto intera»", () => {
-  const base = makeProject(3);
-  const project = { ...base, settings: { ...base.settings, defaultStyle: { ...base.settings.defaultStyle, mode: "fit" as const } } };
-  const next = applyAlbumPlan(project, { spreads: [{ left: ["DSC01000"], right: ["DSC01001", "DSC01002"] }] });
-  assert.deepEqual(next.spreads[0].areas.map((area) => area.style.mode), ["fill", "fill"]);
+/** Album come lo vuole il fotografo: pagina 40×30, foto intere, margine zero. */
+const wholePhotos = (count: number): Project => {
+  const base = makeProject(count);
+  return { ...base, settings: { ...base.settings, sheet: { ...base.settings.sheet, widthCm: 40, heightCm: 30 }, defaultStyle: { ...base.settings.defaultStyle, mode: "fit", paddingCm: 0 } } };
+};
+const shares = (project: Project, areaIndex = 0) => new Map(pageReport(project, project.spreads[0], areaIndex).shares.map((entry) => [entry.assetId, entry.share]));
+
+test("piano: le pagine seguono lo stile dell'album (nessun «Riempi» forzato)", () => {
+  const next = applyAlbumPlan(wholePhotos(3), { spreads: [{ left: [R(0)], right: [R(1), R(2)] }] });
+  assert.deepEqual(next.spreads[0].areas.map((area) => [area.style.mode, area.style.paddingCm]), [["fit", 0], ["fit", 0]]);
+});
+
+test("piano: tra le varianti sceglie quella che lascia meno bianco", () => {
+  // Due orizzontali e una verticale riempiono la pagina 40×30 in qualunque ordine arrivino; quattro orizzontali vanno 2×2.
+  for (const refs of [[0, 2, 1], [1, 0, 2], [0, 1, 2]]) {
+    const next = applyAlbumPlan(wholePhotos(4), { spreads: [{ left: refs.map(R) }] });
+    assert.ok(pageReport(next, next.spreads[0], 0).white < 0.1, `${refs.join(",")}`);
+  }
+  const four = applyAlbumPlan(wholePhotos(10), { spreads: [{ left: [R(0), R(2), R(3), R(9)] }] });
+  assert.ok(pageReport(four, four.spreads[0], 0).white < 0.13);
+});
+
+test("piano: la protagonista è davvero la più grande, anche a costo di un po' di bianco", () => {
+  for (const hero of [0, 2, 3]) {
+    const next = applyAlbumPlan(wholePhotos(10), { spreads: [{ left: [R(0), R(2), R(3), R(9)], hero: [R(hero)] }] });
+    const sizes = shares(next);
+    const others = [...sizes].filter(([id]) => id !== `a${hero}`).map(([, share]) => share);
+    assert.ok(sizes.get(`a${hero}`)! > Math.max(...others) * 1.5, `protagonista ${hero}`);
+  }
+});
+
+test("layout di una pagina: elenco dal meno bianco e scelta con la revisione", () => {
+  const start = applyAlbumPlan(wholePhotos(10), { spreads: [{ left: [R(0), R(2), R(3), R(9)], hero: [R(0)] }] });
+  const options = listPageLayouts(start, 0, "left");
+  assert.ok(options.length > 2);
+  assert.deepEqual(options.map((option) => option.white), [...options.map((option) => option.white)].sort((a, b) => a - b));
+  assert.equal(options.filter((option) => option.current).length, 1);
+  const other = options.find((option) => !option.current)!;
+  const next = setPageLayout(start, 0, spreadRevision(start.spreads[0]), "left", other.n);
+  assert.ok(Math.abs(pageReport(next, next.spreads[0], 0).white - other.white) < 1e-6);
+  assertProjectInvariants(next, "layout scelto");
+  assert.throws(() => setPageLayout(start, 0, "vecchia", "left", 1), /Lo spread è cambiato/);
+  assert.throws(() => setPageLayout(start, 0, spreadRevision(start.spreads[0]), "full", 1), AgentError);
+  assert.throws(() => setPageLayout(start, 0, spreadRevision(start.spreads[0]), "left", 99), AgentError);
+});
+
+test("stile delle pagine: margine, spazio e foto intera su un intervallo; gli spread finiti restano", () => {
+  const built = applyAlbumPlan(makeProject(6), { spreads: [{ left: [R(0)] }, { left: [R(1)], right: [R(2)] }, { left: [R(3)] }] });
+  const start = { ...built, spreads: built.spreads.map((spread, index) => (index === 2 ? { ...spread, done: true } : spread)) };
+  const result = setPagesStyle(start, { fill: true, marginCm: 1, gapCm: 0.4 });
+  assert.deepEqual(result.skipped, [3]);
+  assert.deepEqual(result.project.spreads.map((spread) => spread.areas[0].style.paddingCm), [1, 1, start.spreads[2].areas[0].style.paddingCm]);
+  assert.deepEqual([result.project.spreads[1].areas[1].style.mode, result.project.spreads[1].areas[1].style.gapCm], ["fill", 0.4]);
+  const onlyRight = setPagesStyle(start, { from: 2, to: 2, page: "right", marginCm: 2 });
+  assert.deepEqual(onlyRight.project.spreads[1].areas.map((area) => area.style.paddingCm), [start.spreads[1].areas[0].style.paddingCm, 2]);
+  assert.equal(onlyRight.project.spreads[0], start.spreads[0]);
+  assert.equal(onlyRight.project.settings.defaultStyle, start.settings.defaultStyle);
+  // Su tutto l'album diventa anche lo stile delle pagine nuove.
+  assert.deepEqual([result.project.settings.defaultStyle.mode, result.project.settings.defaultStyle.paddingCm], ["fill", 1]);
+  assertProjectInvariants(result.project, "stile");
+  // Album ancora senza doppie: lo stile si imposta lo stesso, per le pagine che verranno.
+  assert.equal(setPagesStyle(makeProject(2), { marginCm: 0 }).project.settings.defaultStyle.paddingCm, 0);
+  assert.throws(() => setPagesStyle(makeProject(2), { from: 1, marginCm: 0 }), AgentError);
 });

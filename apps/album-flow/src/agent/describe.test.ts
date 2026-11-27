@@ -53,9 +53,12 @@ test("checkAlbum: segnala foto in due spread e foto non usate", () => {
   assert.ok(report.includes(R(3)));
 });
 
-test("checkAlbum: album pulito", () => {
-  const built = applyAlbumPlan(makeProject(2), { spreads: [{ left: [R(0)], right: [R(1)] }] });
-  assert.equal(checkAlbum(built, undefined), "Nessun problema");
+test("checkAlbum: album pulito, e le pagine con molto bianco segnalate", () => {
+  const base = makeProject(2);
+  const filled = { ...base, settings: { ...base.settings, defaultStyle: { ...base.settings.defaultStyle, mode: "fill" as const } } };
+  assert.equal(checkAlbum(applyAlbumPlan(filled, { spreads: [{ left: [R(0)], right: [R(1)] }] }), undefined), "Nessun problema");
+  // A foto intere, una sola foto 3:2 o 2:3 su una pagina quadrata lascia più di un quarto di bianco.
+  assert.match(checkAlbum(applyAlbumPlan(base, { spreads: [{ left: [R(0)], right: [R(1)] }] }), undefined), /molto bianco.*#1 sx \d+%; #1 dx \d+%/);
 });
 
 test("projectSummary e similarGroups non sono vuoti", () => {

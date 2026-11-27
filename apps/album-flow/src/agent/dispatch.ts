@@ -10,7 +10,8 @@ import { newId } from "../model/ids";
 import { createEmptyProject, type Project } from "../model/project";
 import { stageLabel } from "../model/store";
 import type { LibraryAnalysis } from "../model/similar";
-import { annotatePhotos, checkAlbum, describeSpreads, listPhotos, projectSummary, similarGroups } from "./describe";
+import { annotatePhotos, checkAlbum, describePageLayouts, describeSpreads, listPhotos, projectSummary, similarGroups } from "./describe";
+import { setPageLayout, setPagesStyle, type PageName, type PagesStyle } from "./layouts";
 import { AgentError, applyAlbumPlan, moveSpread, removeSpreads, setSpread, swapPhoto, type PlanSpread } from "./plan";
 import { refOf, resolveRefs } from "./refs";
 
@@ -47,6 +48,12 @@ const asString = (value: unknown, name: string): string => { if (typeof value !=
 const asNumber = (value: unknown, fallback?: number): number => (typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : fallback ?? NaN);
 const asStrings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
 const asSpreads = (value: unknown): PlanSpread[] => (Array.isArray(value) ? (value as PlanSpread[]) : []);
+
+const asPage = (value: unknown): PageName => {
+  if (value === "left" || value === "right" || value === "full") return value;
+  throw new AgentError("Indica page: «left», «right» o «full».");
+};
+const optionalNumber = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 
 function requireActive(host: AgentHost): Project {
   const project = host.active();
@@ -213,7 +220,33 @@ export async function dispatchAgent(host: AgentHost, tool: string, rawArgs: Reco
     case "set_spread": {
       const index = asNumber(args.index) - 1;
       const next = change(host, (project) => setSpread(project, index, asString(args.revision, "la revisione"), asObject(args.spread) as PlanSpread));
-      return text(describeSpreads(next, index, 1));
+      return text(describeSpreads(next, index, 1, true));
+    }
+    case "page_layouts":
+      return text(describePageLayouts(requireActive(host), asNumber(args.index) - 1, asPage(args.page)));
+    case "set_layout": {
+      const index = asNumber(args.index) - 1;
+      const next = change(host, (project) => setPageLayout(project, index, asString(args.revision, "la revisione"), asPage(args.page), asNumber(args.layout)));
+      return text(describeSpreads(next, index, 1, true));
+    }
+    case "set_style": {
+      const wanted: PagesStyle = {
+        from: optionalNumber(args.from),
+        to: optionalNumber(args.to),
+        page: args.page === undefined ? undefined : asPage(args.page),
+        fill: typeof args.fill === "boolean" ? args.fill : undefined,
+        marginCm: optionalNumber(args.marginCm),
+        gapCm: optionalNumber(args.gapCm),
+      };
+      let changed = 0;
+      let skipped: number[] = [];
+      change(host, (project) => {
+        const result = setPagesStyle(project, wanted);
+        changed = result.changed;
+        skipped = result.skipped;
+        return result.project;
+      });
+      return text(`Stile cambiato in ${changed} spread.${skipped.length ? ` Saltati perché finiti o bloccati: ${skipped.join(", ")}.` : ""}`);
     }
     case "move_spread": {
       const next = change(host, (project) => moveSpread(project, asNumber(args.from) - 1, asNumber(args.to) - 1, asString(args.revision, "la revisione dello spread da spostare")));
@@ -235,7 +268,7 @@ export async function dispatchAgent(host: AgentHost, tool: string, rawArgs: Reco
     }
     case "describe_spreads": {
       const from = Math.max(1, asNumber(args.from, 1));
-      return text(describeSpreads(requireActive(host), from - 1, Number.isFinite(asNumber(args.count)) ? asNumber(args.count) : undefined));
+      return text(describeSpreads(requireActive(host), from - 1, Number.isFinite(asNumber(args.count)) ? asNumber(args.count) : undefined, args.details === true));
     }
     case "render_spreads": {
       const project = requireActive(host);

@@ -5,7 +5,21 @@ import { chapterOfAsset } from "../model/chapters";
 import { preflightReport } from "../model/preflight";
 import type { LibraryAnalysis } from "../model/similar";
 import { refOf, resolveRefs } from "./refs";
-import { spreadRevision } from "./plan";
+import { spreadRevision } from "./guards";
+import { listPageLayouts, pageReport, type PageName } from "./layouts";
+
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+
+/** Oltre questa quota di bianco una pagina è da rivedere. */
+const WHITE_LIMIT = 0.25;
+
+/** Le disposizioni di una pagina, una riga ciascuna, dalla meno bianca; il numero si passa a set_layout. */
+export function describePageLayouts(project: Project, index: number, page: PageName): string {
+  const refs = refOf(project);
+  const options = listPageLayouts(project, index, page);
+  const lines = options.map((option) => `${option.n}) bianco ${percent(option.white)}${option.current ? " (attuale)" : ""} | ${option.shares.map((entry) => `${refs.get(entry.assetId) ?? "?"}=${percent(entry.share)}`).join(",")}`);
+  return [`#${index + 1} rev=${spreadRevision(project.spreads[index])}: ${options.length} layout per questa pagina`, ...lines].join("\n");
+}
 
 /**
  * Genera un sommario compatto del progetto.
@@ -115,7 +129,7 @@ export function listPhotos(
 /**
  * Descrive la composizione di uno o più spread testualmente.
  */
-export function describeSpreads(project: Project, from = 0, count?: number): string {
+export function describeSpreads(project: Project, from = 0, count?: number, details = false): string {
   if (project.spreads.length === 0) return "Nessuno spread.";
   
   const end = count === undefined ? project.spreads.length : from + count;
@@ -130,17 +144,15 @@ export function describeSpreads(project: Project, from = 0, count?: number): str
     const idx = from + i + 1;
     const rev = spreadRevision(s);
     
-    if (s.split === "full") {
-      const items = s.areas[0]?.items ?? [];
-      const itemRefs = items.map(item => refs.get(item.assetId) ?? "?").join(",");
-      lines.push(`#${idx} rev=${rev} | intero: ${itemRefs || "-"}`);
-    } else {
-      const leftItems = s.areas[0]?.items ?? [];
-      const rightItems = s.areas[1]?.items ?? [];
-      const leftRefs = leftItems.map(item => refs.get(item.assetId) ?? "?").join(",");
-      const rightRefs = rightItems.map(item => refs.get(item.assetId) ?? "?").join(",");
-      lines.push(`#${idx} rev=${rev} | sx: ${leftRefs || "-"} | dx: ${rightRefs || "-"}`);
-    }
+    // Con `details`: quanto bianco resta nella pagina e quale quota occupa ogni foto, per controllare senza anteprima.
+    const page = (areaIndex: number, name: string) => {
+      const items = s.areas[areaIndex]?.items ?? [];
+      if (!details || items.length === 0) return `${name}: ${items.map(item => refs.get(item.assetId) ?? "?").join(",") || "-"}`;
+      const report = pageReport(project, s, areaIndex);
+      return `${name} (bianco ${percent(report.white)}): ${report.shares.map(entry => `${refs.get(entry.assetId) ?? "?"}=${percent(entry.share)}`).join(",")}`;
+    };
+    const pages = s.split === "full" ? [page(0, "intero")] : [page(0, "sx"), page(1, "dx")];
+    lines.push(`#${idx} rev=${rev} | ${pages.join(" | ")}`);
   }
   
   return lines.join("\n");
@@ -294,6 +306,17 @@ export function checkAlbum(project: Project, analysis: LibraryAnalysis | undefin
     }
   }
   
+  // 6. Pagine con molto bianco
+  const emptyPages: string[] = [];
+  project.spreads.forEach((spread, index) => {
+    spread.areas.forEach((area, areaIndex) => {
+      if (area.items.length === 0) return;
+      const { white } = pageReport(project, spread, areaIndex);
+      if (white > WHITE_LIMIT) emptyPages.push(`#${index + 1} ${spread.split === "full" ? "intero" : areaIndex === 0 ? "sx" : "dx"} ${percent(white)}`);
+    });
+  });
+  if (emptyPages.length > 0) problems.push(`Pagine con molto bianco (prova page_layouts o cambia le foto della pagina): ${emptyPages.join("; ")}`);
+
   if (problems.length === 0) return "Nessun problema";
   return problems.join("\n");
 }

@@ -4,15 +4,14 @@ import { nowIso, createArea } from "../model/project";
 import { replaceItemAsset } from "../model/items";
 import { buildArea, pageRect } from "../model/autobuild";
 import { newId } from "../model/ids";
-import { AgentError, resolveRefs, refOf } from "./refs";
+import { resolveRefs, refOf } from "./refs";
+import { fittedArea } from "./layouts";
+import { AgentError, checkRevision, isProtectedSpread, refuseProtected, spreadAt, spreadRevision } from "./guards";
 
-export { AgentError };
+export { AgentError, isProtectedSpread, spreadRevision };
 
 export interface PlanSpread { left?: string[]; right?: string[]; full?: string[]; hero?: string[] }
 export interface AlbumPlan { spreads: PlanSpread[]; replace?: boolean; at?: number }
-
-/** Le pagine impaginate dall'AI riempiono lo spazio: con «Foto intera» resterebbe molto bianco ai lati. */
-const AGENT_FIT = "fill" as const;
 
 // Genera uno spread dal plan
 export function buildSpread(project: Project, plan: PlanSpread): AlbumSpread {
@@ -45,28 +44,13 @@ export function buildSpread(project: Project, plan: PlanSpread): AlbumSpread {
   };
 
   const split = full ? "full" : "half";
-  const areas: AlbumArea[] = [];
   const rect = pageRect(project, split);
-  
-  if (full) {
-    areas.push(buildArea(project, getAssets(full), rect, { 
-      heroAssetId: getHero(full), 
-      heroLargest: true, 
-      fitMode: AGENT_FIT
-    }));
-  } else {
-    for (const refs of [left, right]) {
-      if (refs?.length) {
-        areas.push(buildArea(project, getAssets(refs), rect, { 
-          heroAssetId: getHero(refs), 
-          heroLargest: true, 
-          fitMode: AGENT_FIT
-        }));
-      } else {
-        areas.push(createArea(project.settings.defaultStyle));
-      }
-    }
-  }
+  // A foto intere si sceglie la disposizione con meno bianco; con «Riempi» decide il motore sul ritaglio, come Auto Build.
+  const fitMode = project.settings.defaultStyle.mode;
+  const area = (refs: string[]) => fitMode === "fit"
+    ? fittedArea(project, getAssets(refs), rect, getHero(refs))
+    : buildArea(project, getAssets(refs), rect, { heroAssetId: getHero(refs), heroLargest: true, fitMode });
+  const areas: AlbumArea[] = full ? [area(full)] : [left, right].map((refs) => (refs?.length ? area(refs) : createArea(project.settings.defaultStyle)));
 
   return { id: newId("spread"), split, linked: false, areas };
 }
@@ -141,33 +125,6 @@ export function applyAlbumPlan(project: Project, plan: AlbumPlan): Project {
     stage: project.stage === "pending" ? "editing" : project.stage,
     updatedAt: nowIso()
   };
-}
-
-// Hash FNV-1a corto
-export function spreadRevision(spread: AlbumSpread): string {
-  const str = JSON.stringify(spread);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(36);
-}
-
-/** Spread segnato come finito o con una pagina bloccata: l'AI non lo cambia (come Auto Build). */
-export const isProtectedSpread = (spread: AlbumSpread): boolean => Boolean(spread.done) || spread.areas.some((area) => area.locked);
-
-function spreadAt(project: Project, index: number): AlbumSpread {
-  if (!Number.isInteger(index) || index < 0 || index >= project.spreads.length) throw new AgentError(`Lo spread ${Number.isInteger(index) ? index + 1 : "?"} non esiste: l'album ne ha ${project.spreads.length}.`);
-  return project.spreads[index];
-}
-
-function checkRevision(spread: AlbumSpread, revision: string): void {
-  if (spreadRevision(spread) !== revision) throw new AgentError("Lo spread è cambiato: rileggi con describe_spreads.");
-}
-
-function refuseProtected(spread: AlbumSpread, index: number): void {
-  if (isProtectedSpread(spread)) throw new AgentError(`Lo spread ${index + 1} è segnato come finito o ha una pagina bloccata: il fotografo deve sbloccarlo in Album Flow prima di cambiarlo.`);
 }
 
 // Riscrive un singolo spread

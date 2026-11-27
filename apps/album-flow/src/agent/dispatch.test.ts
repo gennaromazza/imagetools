@@ -44,6 +44,24 @@ function fakeHost(projects: Project[], activeId: string | null = projects[0]?.pr
   return { host, log, current: () => host.active() };
 }
 
+test("page_layouts, set_layout, set_style e describe con dettagli", async () => {
+  const { host } = fakeHost([makeProject(10)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0), R(2), R(3), R(9)], right: [R(1)] }] });
+  const listed = textOf(await dispatchAgent(host, "page_layouts", { index: 1, page: "left" }));
+  assert.match(listed, /^#1 rev=\S+: \d+ layout/);
+  const revision = /rev=([^:\s]+)/.exec(listed)![1];
+  const other = listed.split("\n").slice(1).find((line) => !line.includes("(attuale)"))!;
+  const applied = textOf(await dispatchAgent(host, "set_layout", { index: 1, page: "left", layout: Number.parseInt(other, 10), revision }));
+  assert.match(applied, /sx \(bianco \d+%\): DSC01000=\d+%/);
+  assert.match(textOf(await dispatchAgent(host, "set_style", { marginCm: 0, fill: false })), /Stile cambiato in 1 spread/);
+  assert.equal(host.active()!.spreads[0].areas[0].style.paddingCm, 0);
+  assert.match(textOf(await dispatchAgent(host, "describe_spreads", { details: true })), /dx \(bianco \d+%\)/);
+  assert.doesNotMatch(textOf(await dispatchAgent(host, "describe_spreads", {})), /bianco/);
+  // La verticale da sola nella pagina destra lascia molto bianco: il controllo lo dice.
+  assert.match(textOf(await dispatchAgent(host, "check_album", {})), /molto bianco.*#1 dx/);
+  await assert.rejects(() => dispatchAgent(host, "page_layouts", { index: 1, page: "centro" }), /Indica page/);
+});
+
 test("comando di impaginazione senza progetto aperto", async () => {
   const { host } = fakeHost([makeProject(3)], null);
   await assert.rejects(() => dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)] }] }), /Apri prima un progetto con open_project/);

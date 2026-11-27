@@ -7,6 +7,7 @@ import { z } from "zod";
  */
 
 const refs = z.array(z.string().min(1)).min(1);
+const pageName = z.enum(["left", "right", "full"]).describe("left/right per le doppie divise, full per il foglio intero");
 const page = z.array(z.string().min(1)).min(1).max(12);
 
 const spread = z.object({
@@ -47,7 +48,10 @@ export const TOOL_DEFINITIONS = {
   move_spread: { description: "Sposta uno spread dalla posizione from alla posizione to. Serve la revisione dello spread letta con describe_spreads.", inputSchema: { from: z.number().int().min(1), to: z.number().int().min(1), revision: z.string().min(1) } },
   remove_spread: { description: "Toglie spread dall'album (le foto restano in libreria; copia di sicurezza prima). Per ognuno numero e revisione letta con describe_spreads.", inputSchema: { spreads: z.array(z.object({ index: z.number().int().min(1), revision: z.string().min(1) }).strict()).min(1) } },
   swap_photo: { description: "Sostituisce nell'album la foto out con la foto in, nella stessa cella.", inputSchema: { out: z.string().min(1), in: z.string().min(1) } },
-  describe_spreads: { description: "Una riga per spread: numero, revisione e foto di ogni pagina.", inputSchema: { from: z.number().int().min(1).optional(), count: z.number().int().min(1).optional() } },
+  describe_spreads: { description: "Una riga per spread: numero, revisione e foto di ogni pagina; details:true aggiunge il bianco della pagina e la quota di ogni foto.", inputSchema: { from: z.number().int().min(1).optional(), count: z.number().int().min(1).optional(), details: z.boolean().optional() } },
+  page_layouts: { description: "Le disposizioni possibili di una pagina (stesse foto), dalla meno bianca: numero, bianco e quota di ogni foto.", inputSchema: { index: z.number().int().min(1), page: pageName } },
+  set_layout: { description: "Applica a una pagina la disposizione numero layout di page_layouts. Serve la revisione dello spread.", inputSchema: { index: z.number().int().min(1), page: pageName, layout: z.number().int().min(1), revision: z.string().min(1) } },
+  set_style: { description: "Margine, spazio tra le foto e foto intere/riempi su uno spread (from), un intervallo (from-to) o tutto l'album (senza from/to/page: vale anche per le pagine nuove). Non tocca spread finiti o bloccati.", inputSchema: { from: z.number().int().min(1).optional(), to: z.number().int().min(1).optional(), page: pageName.optional(), fill: z.boolean().optional().describe("true = riempi la cella ritagliando, false = foto intere"), marginCm: z.number().min(0).max(10).optional(), gapCm: z.number().min(0).max(3).optional() } },
   render_spreads: { description: "Anteprima JPEG degli spread disegnati da Album Flow (fino a 8 per immagine), per controllarsi.", inputSchema: { from: z.number().int().min(1), count: z.number().int().min(1).max(8).optional() } },
   check_album: { description: "Problemi dell'album: foto ripetute o non usate, simili nello stesso spread, risoluzione, capitoli fuori ordine.", inputSchema: {} },
 } as const;

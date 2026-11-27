@@ -18,6 +18,11 @@ export const STYLE_GUIDE = `# Impaginare un album con Album Flow
 - Le foto con i parenti stretti non si tralasciano.
 - Verticali e orizzontali: in una pagina con più foto, metti insieme forme che si accostano bene.
 
+## Pagine
+- Le pagine seguono lo stile dell'album. A foto intere Album Flow sceglie la disposizione con meno bianco; hero resta la più grande.
+- Controlla bianco e grandezze con describe_spreads details:true (o set_spread). Per cambiare disposizione: page_layouts, poi set_layout.
+- Margine, spazio tra le foto e foto intere/riempi si cambiano con set_style, anche pagina per pagina: «riempi» ritaglia, usalo solo se il fotografo lo vuole.
+
 ## Comandi
 - Le foto si indicano con il nome del file senza estensione. Gli spread si numerano da 1.
 - build_album aggiunge in coda; replace:true rifà tutto (Album Flow salva prima una copia).

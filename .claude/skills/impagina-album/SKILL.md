@@ -28,7 +28,8 @@ Prima di tutto chiama `status`. Se risponde che Album Flow non è aperto, chiedi
 
 ## Procedura con il connettore
 1. **Lavoro.** `open_project` con il nome. Se non esiste: `create_project` con `pageWidthCm: 40, pageHeightCm: 30,
-   fill: true, paddingCm: 0, gapCm: 0.1`, poi `import_photos` sulla cartella (mai le sottocartelle di scarto).
+   fill: false, paddingCm: 0, gapCm: 0.2`, poi `import_photos` sulla cartella (mai le sottocartelle di scarto). In un
+   lavoro che esiste già controlla lo stile e, se serve, `set_style { fill: false, marginCm: 0, gapCm: 0.2 }`.
 2. **Capitoli.** `set_chapters` nell'ordine: Apertura, Casa sposo, Casa sposa, Chiesa, Esterni, Ristorante (a blocchi:
    prima lo sposo, poi la sposa). Assegna le foto quando hai le schede.
 3. **Orologi.** `list_photos`: per fotocamera, prima e ultima foto; cerca le stesse scene da macchine diverse (lo sposo
@@ -51,10 +52,13 @@ Prima di tutto chiama `status`. Se risponde che Album Flow non è aperto, chiedi
    Avvisa Gennaro ogni 2-3 provini a che punto sei.
 5. **Piano.** Decidi foglio per foglio con le regole qui sotto, poi un solo `build_album` con tutti gli spread
    (`left`/`right` per le pagine, `full` per i fogli interi, `hero` per la foto che deve avere la cella più grande).
-6. **Controllo a vista.** `render_spreads` a blocchi di 8 e `check_album`. Cerca: ordine cronologico rotto, stessa
-   situazione su due fogli, persone diverse (mamma/papà) mescolate, dettagli in mezzo ai ritratti o alla festa, parenti
-   stretti mancanti, piedi tagliati, simili nello stesso spread. Correggi con `set_spread` (rileggi la revisione con
-   `describe_spreads`), `swap_photo`, `move_spread`, poi ricontrolla.
+6. **Controllo, doppia per doppia.** `describe_spreads` con `details: true` (bianco di ogni pagina e quota di ogni
+   foto: chi è grande?), `render_spreads` a blocchi di 8 e `check_album` (segnala le pagine con molto bianco). Cerca:
+   fogli fissi mancanti (spuntali uno per uno), parenti più grandi degli sposi, molto bianco, ordine cronologico rotto,
+   stessa situazione su due fogli, persone diverse (mamma/papà) mescolate, dettagli in mezzo ai ritratti o alla festa,
+   parenti stretti mancanti, piedi tagliati, simili nello stesso spread. Per cambiare disposizione senza cambiare foto:
+   `page_layouts` e `set_layout`; per foto o pagine: `set_spread`, `swap_photo`, `move_spread`; poi ricontrolla.
+   Tutto si fa dal connettore, non con il mouse; se manca un comando, dillo a Gennaro.
 7. **Consegna.** Dì a Gennaro quante doppie, quante foto per capitolo e cosa hai lasciato fuori e perché. Le correzioni
    le fa lui nell'app.
 
@@ -66,10 +70,12 @@ grandi per foglio); Ristorante 8-9 (7 per doppia: la festa e i balli sono il mom
 Se un capitolo non ha abbastanza foto diverse, le doppie passano a quelli con foto buone avanzate (mai oltre +50%).
 
 **Fogli** (indicazione di Gennaro sul matrimonio di Gaetano e Adelaide, 2026-11-27). Sempre divisi in due pagine
-(`left`/`right`): la piega non deve trafiggere le foto. Il foglio intero (`full`) solo se Gennaro lo chiede. Poco
-bianco: le pagine riempiono (il connettore lo fa da solo), quindi per pagina scegli combinazioni che ritagliano poco:
-1 orizzontale; 2 verticali; 1 verticale + 2 orizzontali; 4 orizzontali. Mai una verticale sola in una pagina né due
-orizzontali sole. Mai due doppie leggere di fila.
+(`left`/`right`): la piega non deve trafiggere le foto. Il foglio intero (`full`) solo se Gennaro lo chiede.
+Foto **intere**: Gennaro non ama cambiare il formato delle foto, quindi niente «riempi» se non lo chiede. Poco
+bianco: scegli per pagina combinazioni che si incastrano (1 orizzontale; 2 verticali; 1 verticale + 2 orizzontali;
+4 orizzontali) e lascia che il connettore scelga la disposizione; con `hero` la protagonista resta la più grande
+anche a costo di un po' di bianco. Mai una verticale sola in una pagina né due orizzontali sole. Mai due doppie
+leggere di fila. Il bianco non è uguale ovunque: margine 0 di base, e `set_style` su una pagina solo dove serve.
 
 **Chi va grande.** Le celle grandi (pagina intera, protagonista `hero`) vanno prima agli sposi, soprattutto nelle
 foto spontanee. Parenti e invitati (anche la mamma che balla) possono essere un po' più grandi, mai giganti. Conta il
