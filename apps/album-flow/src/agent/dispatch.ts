@@ -178,7 +178,7 @@ export async function dispatchAgent(host: AgentHost, tool: string, rawArgs: Reco
         const from = Math.max(0, asNumber(args.from, 0));
         const count = Math.min(SHEET_SIZE, Math.max(1, asNumber(args.count, SHEET_SIZE)));
         const names = refOf(project);
-        refs = sortAssets(project.assets, project.settings.sortKey).slice(from, from + count).map((asset) => names.get(asset.id)!);
+        refs = sortAssets(project.assets, "capture-time").slice(from, from + count).map((asset) => names.get(asset.id)!);
       }
       if (refs.length === 0) throw new AgentError("Nessuna foto in questo intervallo.");
       return [{ type: "text", text: `Provino: ${refs[0]} … ${refs[refs.length - 1]} (${refs.length} foto)` }, image(await host.images.contactSheet(project, refs))];

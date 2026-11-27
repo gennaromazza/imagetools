@@ -43,7 +43,7 @@ export function listPhotos(
   filter?: { chapter?: string; unusedOnly?: boolean; from?: number; count?: number }
 ): string {
   const usage = assetUsage(project);
-  const sorted = sortAssets(project.assets, project.settings.sortKey);
+  const sorted = sortAssets(project.assets, "capture-time"); // l'agente legge il racconto in ordine di scatto, qualunque ordinamento abbia la libreria
   const refs = refOf(project);
   
   let filtered = sorted;

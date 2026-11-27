@@ -63,3 +63,11 @@ test("projectSummary e similarGroups non sono vuoti", () => {
   assert.ok(projectSummary(project).includes("Matrimonio Rossi"));
   assert.equal(typeof similarGroups(project, analyzeLibrary(project)), "string");
 });
+
+test("listPhotos: ordine di scatto anche se la libreria è ordinata per nome", () => {
+  const base = makeProject(3);
+  const assets = base.assets.map((asset, index) => ({ ...asset, captureTimeMs: asset.captureTimeMs! - index * 200_000 }));
+  const project = { ...base, assets, settings: { ...base.settings, sortKey: "file-name" as const } };
+  const refs = listPhotos(project, undefined).split("\n").slice(1).map((line) => line.split("|")[0]);
+  assert.deepEqual(refs, [R(2), R(1), R(0)]);
+});
