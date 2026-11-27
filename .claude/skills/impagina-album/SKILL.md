@@ -72,7 +72,10 @@ bianco: le pagine riempiono (il connettore lo fa da solo), quindi per pagina sce
 orizzontali sole. Mai due doppie leggere di fila.
 
 **Chi va grande.** Le celle grandi (pagina intera, protagonista `hero`) vanno prima agli sposi, soprattutto nelle
-foto spontanee. Parenti e invitati (anche la mamma che balla) possono essere un po' più grandi, mai giganti.
+foto spontanee. Parenti e invitati (anche la mamma che balla) possono essere un po' più grandi, mai giganti. Conta il
+**soggetto** della foto: non basta che lo sposo compaia (di spalle, di quinta o sfocato non vale: es. il fratello che
+si annoda la cravatta davanti allo sposo di spalle va piccolo). Nella stessa doppia le foto dello sposo o della sposa
+da soli non sono mai più piccole di quelle dei parenti. Controllalo doppia per doppia prima di consegnare.
 
 **Racconto.** Una scena finisce dopo 2 minuti senza scatti; per scena al massimo circa 4 foto + 0,7 per minuto di
 durata. Due foto quasi uguali mai su pagine diverse: o insieme in un blocco o una sola. Le foto dei soli sposi (Esterni)
