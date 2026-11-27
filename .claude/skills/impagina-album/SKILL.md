@@ -65,16 +65,19 @@ l'uscita da casa); Chiesa 10-11 (6 per doppia, compresi uscita e rinfresco sul s
 grandi per foglio); Ristorante 8-9 (7 per doppia: la festa e i balli sono il momento più bello, fogli da 9-12 foto).
 Se un capitolo non ha abbastanza foto diverse, le doppie passano a quelli con foto buone avanzate (mai oltre +50%).
 
-**Fogli.** Metà circa a foglio intero (40-60%), con 2-12 foto, mai una sola. Una foto da sola in una pagina solo se
-orizzontale (verticali sole al massimo 2 per album); le verticali in coppia o in colonna con altre foto. Mai due doppie
-leggere (1-2 foto) di fila: dopo una leggera ne viene una densa. Ritmo di riferimento: 5, 6, 2, 4, 7, 3, 5, 2, 6, 8.
-Nessun volto sulla piega nei fogli interi. Composizioni preferite: colonne affiancate, una verticale da sola con le
-orizzontali impilate a 2 o 3.
+**Fogli** (indicazione di Gennaro sul matrimonio di Gaetano e Adelaide, 2026-11-27). Sempre divisi in due pagine
+(`left`/`right`): la piega non deve trafiggere le foto. Il foglio intero (`full`) solo se Gennaro lo chiede. Poco
+bianco: le pagine riempiono (il connettore lo fa da solo), quindi per pagina scegli combinazioni che ritagliano poco:
+1 orizzontale; 2 verticali; 1 verticale + 2 orizzontali; 4 orizzontali. Mai una verticale sola in una pagina né due
+orizzontali sole. Mai due doppie leggere di fila.
+
+**Chi va grande.** Le celle grandi (pagina intera, protagonista `hero`) vanno prima agli sposi, soprattutto nelle
+foto spontanee. Parenti e invitati (anche la mamma che balla) possono essere un po' più grandi, mai giganti.
 
 **Racconto.** Una scena finisce dopo 2 minuti senza scatti; per scena al massimo circa 4 foto + 0,7 per minuto di
 durata. Due foto quasi uguali mai su pagine diverse: o insieme in un blocco o una sola. Le foto dei soli sposi (Esterni)
 sono poche e preziose: si può tenere una seconda variante con un gesto diverso. Il bianco e nero lo decide Gennaro:
-restano solo le foto che consegna già in B/N, a fogli interi.
+restano solo le foto che consegna già in B/N, grandi, su pagine intere.
 
 **Apertura.** Pagina sinistra con il testo (nomi e data; lo scrive o lo sceglie Gennaro), a destra una foto
 orizzontale forte presa dalla fine della giornata. Testi solo nella prima doppia.
@@ -83,7 +86,7 @@ orizzontale forte presa dalla fine della giornata. Testi solo nella prima doppia
 - *Casa sposo e casa sposa*: una pagina con i dettagli e di fronte una foto più stretta e grande di lui/lei mentre si
   prepara (non ancora vestito). Nel resto del capitolo niente dettagli tra i ritratti; i gruppetti in posa insieme.
 - *Chiesa*: dettagli di tipi diversi a sinistra + grandangolo dal fondo a destra, subito dopo l'ingresso e la consegna
-  della sposa; un foglio intero ricco con invitati e parenti nei banchi e gli sposi seduti (fino a 11 foto); firme a
+  della sposa; un foglio ricco con invitati e parenti nei banchi e gli sposi seduti (fino a 11 foto); firme a
   sinistra e gruppi all'altare a destra; gli sposi all'altare e l'uscita lungo la navata; l'uscita fuori (davanti e
   dietro); il gruppone grande accanto al rinfresco. Nel rito niente dettagli di mani e piedi: solo persone, in ordine.
 - *Esterni*: i dettagli (bouquet, mani, paesaggi) restano nel racconto, tra le foto della coppia.
