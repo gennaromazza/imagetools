@@ -10,6 +10,8 @@ import { fixedSheetsFor, slotMatches } from "./fixed";
 import { cutSpreads, pagesFor, selectUnits } from "./paginate";
 import { proposeAlbum } from "./engine";
 import { applyProposal } from "./apply";
+import { checkStyle } from "./check";
+import { setSpread, spreadRevision } from "../agent/plan";
 import { assertProjectInvariants } from "../model/fixtures";
 import { refOf } from "../agent/refs";
 import { parseAlbumProject, serializeAlbumProject } from "../model/portability";
@@ -355,4 +357,46 @@ test("taratura: con lo stesso parente al più 2 foto per scena, non per capitolo
   const scene = new Map([...morning.map((entry) => [entry.assetId, 0] as const), ...evening.map((entry) => [entry.assetId, 1] as const)]);
   const chosen = selectUnits([...morning, ...evening], 10, () => undefined, new Set(), (id) => scene.get(id) ?? 0);
   assert.equal(chosen.length, 4);
+});
+
+// ---------------------------------------------------------------------------
+// Controllo dell'album sullo Stile
+// ---------------------------------------------------------------------------
+
+function engineAlbum(project = weddingProject(), style = smallGennaro()) {
+  const proposal = proposeAlbum(project, style);
+  return { project: applyProposal(project, proposal, false), proposal, style };
+}
+const sheetState = (check: ReturnType<typeof checkStyle>, title: string) => check.sheets.find((sheet) => sheet.title === title);
+
+test("controllo: l'album del motore ha tutti i fogli fissi e i numeri a posto", () => {
+  const { project, style } = engineAlbum();
+  const check = checkStyle(project, style);
+  for (const sheet of style.fixedSheets) assert.equal(sheetState(check, sheet.title)?.state, "ok", sheet.title);
+  assert.ok(check.sheets.every((sheet) => sheet.state !== "ok" || (sheet.spread ?? 0) >= 1));
+});
+
+test("controllo: un foglio fisso tolto o fatto a foglio intero manca; senza foto non è applicabile", () => {
+  const { project, proposal, style } = engineAlbum();
+  const index = proposal.spreads.findIndex((spread) => spread.sheetId === "chiesa-firme");
+  const removed = { ...project, spreads: project.spreads.filter((_, position) => position !== index) };
+  assert.equal(sheetState(checkStyle(removed, style), "Firme e gruppi all'altare")?.state, "missing");
+  const refs = refOf(project);
+  const firme = project.spreads[index];
+  const all = firme.areas.flatMap((area) => area.items.map((item) => refs.get(item.assetId)!));
+  const merged = setSpread(project, index, spreadRevision(firme), { full: all });
+  assert.equal(sheetState(checkStyle(merged, style), "Firme e gruppi all'altare")?.state, "missing");
+  const noSignatures = weddingProject();
+  noSignatures.assets = noSignatures.assets.filter((asset) => asset.agentNote?.role !== "firme");
+  const without = engineAlbum(noSignatures, style);
+  assert.equal(sheetState(checkStyle(without.project, style), "Firme e gruppi all'altare")?.state, "n/a");
+});
+
+test("controllo: numeri fuori dallo Stile e album vuoto", () => {
+  const { project, style } = engineAlbum();
+  const strict = { ...style, chapters: style.chapters.map((chapter) => (chapter.id === "chiesa" ? { ...chapter, spreads: { min: 20, max: 22 } } : chapter)) };
+  assert.ok(checkStyle(project, strict).issues.some((issue) => /^Chiesa: \d+ doppie, lo Stile ne vuole 20–22/.test(issue.message)));
+  const empty = checkStyle({ ...project, spreads: [] }, style);
+  assert.ok(empty.issues.some((issue) => /0 doppie/.test(issue.message)));
+  assert.ok(empty.issues.every((issue) => issue.spread === undefined));
 });
