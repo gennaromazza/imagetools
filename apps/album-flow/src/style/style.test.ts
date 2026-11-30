@@ -297,3 +297,27 @@ test("stile predefinito: lo Stile scelto passa in cima all'archivio", () => {
   assert.deepEqual(makeDefaultStyle(list, "c").map((style) => style.id), ["c", "a", "b"]);
   assert.deepEqual(makeDefaultStyle(list, "zzz").map((style) => style.id), ["a", "b", "c"]);
 });
+
+test("stile: un file enorme viene ridotto (la guida va all'AI a ogni sessione)", () => {
+  const long = "parola ".repeat(400);
+  const raw = sampleStyle({
+    name: "N".repeat(500),
+    rules: Array.from({ length: 300 }, (_, index) => ({ id: `r${index}`, text: `${index} ${long}`, source: "told" as const, date: "2026-11-30" })),
+    chapters: Array.from({ length: 80 }, (_, index) => ({ id: `c${index}`, title: `Capitolo ${index}`, moments: ["PSO"], spreads: { min: 1, max: 2 }, note: long })),
+  });
+  raw.fixedSheets = Array.from({ length: 200 }, (_, index) => ({ id: `f${index}`, title: `Foglio ${index}`, chapter: "c0", anchor: { at: "start" as const }, group: { roles: Array.from({ length: 100 }, (__, r) => `ruolo${r}`), max: 4, words: Array.from({ length: 100 }, (__, w) => `w${w}`) } }));
+  raw.vocabulary.roles = Array.from({ length: 500 }, (_, index) => ({ code: `ruolo${index}`, label: long }));
+  const result = sanitizeStyle(raw);
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  const style = result.style;
+  assert.ok(style.name.length <= 80);
+  assert.ok(style.rules.length <= 40 && style.rules.every((rule) => rule.text.length <= 400));
+  assert.match(styleGuideText(style), /omesso/);
+  assert.ok(style.chapters.length <= 20 && style.chapters.every((chapter) => (chapter.note ?? "").length <= 200));
+  assert.ok(style.fixedSheets.length <= 40);
+  assert.ok(style.fixedSheets.every((sheet) => (sheet.group?.roles.length ?? 0) <= 20 && (sheet.group?.words?.length ?? 0) <= 20));
+  assert.ok(style.vocabulary.roles.length <= 60 && style.vocabulary.roles.every((term) => term.label.length <= 80));
+  assert.ok(result.warnings.some((warning) => /regole/i.test(warning)));
+  assert.ok(styleGuideText(style).length <= 12100, `${styleGuideText(style).length} caratteri`);
+});

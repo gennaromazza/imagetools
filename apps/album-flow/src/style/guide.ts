@@ -62,8 +62,14 @@ export function styleGuideText(style: AlbumStyle): string {
     `- kind: ${kinds.map((term) => `${term.code} ${term.label}`).join("; ")}`,
     `- role: ${roles.map((term) => term.code).join(", ")}`);
   if (style.rules.length) lines.push("", "## Regole del fotografo", ...style.rules.map((rule) => `- ${rule.text}`));
-  return `${lines.join("\n")}\n`;
+  const guide = `${lines.join("\n")}\n`;
+  if (guide.length <= MAX_GUIDE) return guide;
+  const cut = guide.lastIndexOf("\n", MAX_GUIDE);
+  return `${guide.slice(0, cut > 0 ? cut : MAX_GUIDE)}\n… (Stile troppo lungo: il resto è stato omesso; chiedi al fotografo di accorciarlo.)\n`;
 }
+
+/** Oltre questa lunghezza la guida si taglia: va all'AI a ogni sessione (circa 3.000 token). */
+const MAX_GUIDE = 12000;
 
 const today = () => new Date().toISOString().slice(0, 10);
 

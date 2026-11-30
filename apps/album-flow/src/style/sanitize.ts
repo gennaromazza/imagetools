@@ -15,6 +15,10 @@ const asTexts = (value: unknown): string[] => asList(value).map(asText).filter(B
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 const NOT_A_STYLE = "Il file non è uno Stile di Album Flow.";
+
+/** Limiti: lo Stile diventa testo che l'AI riceve a ogni sessione, e vive in localStorage. */
+const LIMITS = { name: 80, label: 80, code: 40, title: 120, text: 400, note: 200, rules: 40, chapters: 20, sheets: 40, terms: 60, slotList: 20, rhythm: 30, shapes: 20, bonus: 60 } as const;
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 const PAGE_FITS: readonly PageFit[] = ["fill", "fit"];
 const SOURCES: readonly RuleSource[] = ["measured", "told", "learned", "base"];
 
@@ -48,6 +52,13 @@ class Reader {
     return target === undefined ? { min, max } : { min, target, max };
   }
 
+  /** Le prime `max` voci di un elenco; le altre si scartano con un avviso. */
+  cap<T>(list: T[], max: number, what: string): T[] {
+    if (list.length <= max) return list;
+    this.warn(`Troppe ${what} (${list.length}): tengo le prime ${max}.`);
+    return list.slice(0, max);
+  }
+
   oneOf<T>(value: unknown, allowed: readonly T[], path: string, fallback: T): T {
     if (allowed.includes(value as T)) return value as T;
     this.warn(`${path}: valore non valido, uso «${String(fallback)}».`);
@@ -55,24 +66,24 @@ class Reader {
   }
 }
 
-function terms(value: unknown): Term[] {
-  return asList(value).flatMap((entry) => {
+function terms(read: Reader, value: unknown, what: string): Term[] {
+  return read.cap(asList(value).flatMap((entry) => {
     const raw = asRecord(entry);
-    const code = asText(raw.code);
-    return code ? [{ code, label: asText(raw.label) || code }] : [];
-  });
+    const code = clip(asText(raw.code), LIMITS.code);
+    return code ? [{ code, label: clip(asText(raw.label) || code, LIMITS.label) }] : [];
+  }), LIMITS.terms, what);
 }
 
 function chapters(read: Reader, value: unknown): StyleChapter[] {
-  return asList(value).flatMap((entry, index) => {
+  return read.cap(asList(value), LIMITS.chapters, "voci nei capitoli").flatMap((entry, index) => {
     const raw = asRecord(entry);
-    const id = asText(raw.id);
-    const title = asText(raw.title);
+    const id = clip(asText(raw.id), LIMITS.code);
+    const title = clip(asText(raw.title), LIMITS.title);
     if (!id || !title) { read.warn(`Capitolo ${index + 1} senza id o titolo: tolto.`); return []; }
-    const chapter: StyleChapter = { id, title, moments: asTexts(raw.moments), spreads: read.range(raw.spreads, `Capitolo «${title}», doppie`, 0, 100, { min: 1, max: 4 }) };
+    const chapter: StyleChapter = { id, title, moments: read.cap(asTexts(raw.moments), LIMITS.slotList, `voci nei momenti di «${title}»`), spreads: read.range(raw.spreads, `Capitolo «${title}», doppie`, 0, 100, { min: 1, max: 4 }) };
     if (raw.photosPerSpread !== undefined) chapter.photosPerSpread = read.num(raw.photosPerSpread, `Capitolo «${title}», foto per doppia`, 1, 24, 4);
     if (raw.sceneFactor !== undefined) chapter.sceneFactor = read.num(raw.sceneFactor, `Capitolo «${title}», fattore delle scene`, 0.1, 10, 1);
-    const note = asText(raw.note);
+    const note = clip(asText(raw.note), LIMITS.note);
     if (note) chapter.note = note;
     return [chapter];
   });
@@ -81,13 +92,13 @@ function chapters(read: Reader, value: unknown): StyleChapter[] {
 function slot(read: Reader, value: unknown, path: string): SheetSlot | undefined {
   if (value === undefined) return undefined;
   const raw = asRecord(value);
-  const roles = asTexts(raw.roles);
+  const roles = read.cap(asTexts(raw.roles), LIMITS.slotList, `voci nei ruoli di ${path}`);
   if (roles.length === 0) { read.warn(`${path}: nessun ruolo, lato tolto.`); return undefined; }
   const result: SheetSlot = { roles, max: read.num(raw.max, `${path}, foto massime`, 1, 24, 1) };
   if (raw.min !== undefined) result.min = read.num(raw.min, `${path}, foto minime`, 0, result.max, 1);
-  const words = asTexts(raw.words).map((word) => word.toLowerCase());
+  const words = read.cap(asTexts(raw.words).map((word) => clip(word.toLowerCase(), LIMITS.code)), LIMITS.slotList, `parole in ${path}`);
   if (words.length) result.words = words;
-  const kinds = asTexts(raw.kinds);
+  const kinds = read.cap(asTexts(raw.kinds), LIMITS.slotList, `voci nei tipi di ${path}`);
   if (kinds.length) result.kinds = kinds;
   if (raw.orientation === "o" || raw.orientation === "v") result.orientation = raw.orientation;
   if (raw.varyKinds === true) result.varyKinds = true;
@@ -104,9 +115,9 @@ function anchor(read: Reader, value: unknown, path: string): SheetAnchor {
 }
 
 function fixedSheets(read: Reader, value: unknown, chapterIds: ReadonlySet<string>): FixedSheet[] {
-  return asList(value).flatMap((entry, index) => {
+  return read.cap(asList(value), LIMITS.sheets, "voci nei fogli fissi").flatMap((entry, index) => {
     const raw = asRecord(entry);
-    const title = asText(raw.title) || `Foglio fisso ${index + 1}`;
+    const title = clip(asText(raw.title), LIMITS.title) || `Foglio fisso ${index + 1}`;
     const chapter = asText(raw.chapter);
     if (!chapterIds.has(chapter)) { read.warn(`Foglio fisso «${title}»: il capitolo «${chapter}» non c'è, foglio tolto.`); return []; }
     const path = `Foglio fisso «${title}»`;
@@ -123,9 +134,9 @@ function fixedSheets(read: Reader, value: unknown, chapterIds: ReadonlySet<strin
 }
 
 function rules(read: Reader, value: unknown): StyleRule[] {
-  return asList(value).flatMap((entry, index) => {
+  return read.cap(asList(value).filter((entry) => asText(asRecord(entry).text)), LIMITS.rules, "regole").flatMap((entry, index) => {
     const raw = asRecord(entry);
-    const text = asText(raw.text);
+    const text = clip(asText(raw.text), LIMITS.text);
     if (!text) return [];
     const rule: StyleRule = { id: asText(raw.id) || `regola-${index + 1}`, text, source: read.oneOf(raw.source, SOURCES, `Regola «${text.slice(0, 40)}», provenienza`, "told"), date: asText(raw.date) };
     const from = asText(raw.from);
@@ -140,7 +151,7 @@ export function sanitizeStyle(raw: unknown): StyleResult {
   if (!isRecord(raw) || raw.format !== STYLE_FORMAT) return { ok: false, error: NOT_A_STYLE };
   if (!finite(raw.version) || raw.version > STYLE_VERSION) return { ok: false, error: "Lo Stile è stato salvato da una versione di Album Flow più recente: aggiorna Album Flow per aprirlo." };
   const read = new Reader();
-  const name = asText(raw.name) || "Stile senza nome";
+  const name = clip(asText(raw.name), LIMITS.name) || "Stile senza nome";
   const size = asRecord(raw.size);
   const rhythm = asRecord(raw.rhythm);
   const scenes = asRecord(raw.scenes);
@@ -152,7 +163,7 @@ export function sanitizeStyle(raw: unknown): StyleResult {
   const chapterList = chapters(read, raw.chapters);
 
   const roleBonus: Record<string, number> = {};
-  for (const [role, bonus] of Object.entries(asRecord(scoring.roleBonus))) {
+  for (const [role, bonus] of read.cap(Object.entries(asRecord(scoring.roleBonus)), LIMITS.bonus, "voci nei punteggi")) {
     if (finite(bonus)) roleBonus[role] = read.num(bonus, `Punteggio del ruolo «${role}»`, -5, 5, 0);
   }
 
@@ -170,7 +181,7 @@ export function sanitizeStyle(raw: unknown): StyleResult {
       selectionShare: read.range(size.selectionShare, "Quota della selezione", 0, 1, { min: 0.4, max: 0.5 }),
     },
     rhythm: {
-      photosPerSpread: asList(rhythm.photosPerSpread).filter(finite).map((n) => Math.min(24, Math.max(1, Math.round(n)))),
+      photosPerSpread: read.cap(asList(rhythm.photosPerSpread).filter(finite), LIMITS.rhythm, "voci nel ritmo").map((n) => Math.min(24, Math.max(1, Math.round(n)))),
       lightMaxPhotos: read.num(rhythm.lightMaxPhotos, "Foto di una doppia leggera", 1, 6, 2),
       lightInARow: read.num(rhythm.lightInARow, "Doppie leggere di fila", 1, 10, 1),
     },
@@ -191,11 +202,11 @@ export function sanitizeStyle(raw: unknown): StyleResult {
       gapCm: read.num(pages.gapCm, "Spazio tra le foto", 0, 3, 0.2),
       maxSingleVertical: read.num(pages.maxSingleVertical ?? 2, "Verticali sole in una pagina", 0, 100, 2),
       mono: read.oneOf(pages.mono ?? "delivered-only", ["delivered-only", "allowed"] as const, "Bianco e nero", "delivered-only"),
-      preferredShapes: asTexts(pages.preferredShapes),
+      preferredShapes: read.cap(asTexts(pages.preferredShapes).map((shape) => clip(shape, LIMITS.label)), LIMITS.shapes, "composizioni preferite"),
     },
     scoring: { minStrength: read.num(scoring.minStrength ?? 3, "Forza minima", 1, 5, 3), roleBonus },
     fixedSheets: fixedSheets(read, raw.fixedSheets, new Set(chapterList.map((chapter) => chapter.id))),
-    vocabulary: { moments: terms(vocabulary.moments), kinds: terms(vocabulary.kinds), roles: terms(vocabulary.roles) },
+    vocabulary: { moments: terms(read, vocabulary.moments, "voci nei momenti"), kinds: terms(read, vocabulary.kinds, "voci nei tipi"), roles: terms(read, vocabulary.roles, "voci nei ruoli") },
     rules: rules(read, raw.rules),
   };
   return { ok: true, style, warnings: read.warnings };
