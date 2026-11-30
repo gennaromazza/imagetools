@@ -11,7 +11,7 @@ import { cutSpreads, pagesFor, selectUnits } from "./paginate";
 import { proposeAlbum } from "./engine";
 import { applyProposal } from "./apply";
 import { checkStyle } from "./check";
-import { applyAlbumPlan, setSpread, spreadRevision } from "../agent/plan";
+import { applyAlbumPlan, moveSpread, setSpread, spreadRevision } from "../agent/plan";
 import { setPagesStyle } from "../agent/layouts";
 import type { Project } from "../model/project";
 import { assertProjectInvariants } from "../model/fixtures";
@@ -439,4 +439,30 @@ test("controllo pagine: l'album del motore rispetta le regole di pagina", () => 
   const { project, style } = engineAlbum();
   const found = checkStyle(project, style).issues.map((issue) => issue.message);
   assert.deepEqual(found.filter((message) => /più piccola|pagina intera a parenti|nella stessa pagina|dettagli tra i ritratti|foto sola a foto intera|più foto a riempi|più foto a foto intera/.test(message)), []);
+});
+
+test("controllo racconto: simili su doppie diverse", () => {
+  const p = weddingProject();
+  const a = refAt(p, "16:00");
+  const b = refAt(p, "16:05");
+  p.assets = p.assets.map((asset) => (asset.fileName.startsWith(b) ? { ...asset, agentNote: { ...asset.agentNote!, notes: `simile a ${a}` } } : asset));
+  const project = applyAlbumPlan(p, { spreads: [{ left: [a], right: [refAt(p, "16:10")] }, { left: [b], right: [refAt(p, "16:15")] }] });
+  const found = messages(project);
+  assert.ok(found.some((message) => message.startsWith("Simili su doppie diverse:") && message.includes(`${a} (#1)`) && message.includes(`${b} (#2)`)), found.join("\n"));
+});
+
+test("controllo racconto: doppie fuori ordine nel capitolo; l'album del motore è in ordine", () => {
+  const { project, proposal, style } = engineAlbum();
+  const ordered = checkStyle(project, style).issues.map((issue) => issue.message);
+  assert.deepEqual(ordered.filter((message) => /fuori ordine|Simili su doppie diverse/.test(message)), []);
+  const index = proposal.spreads.findIndex((spread, position) => !spread.sheetId && spread.chapterId === "esterni" && proposal.spreads[position + 1]?.chapterId === "esterni" && !proposal.spreads[position + 1].sheetId);
+  assert.ok(index > 0);
+  const swapped = moveSpread(project, index, index + 1, spreadRevision(project.spreads[index]));
+  assert.ok(checkStyle(swapped, style).issues.some((issue) => issue.spread === index + 2 && /fuori ordine/.test(issue.message)));
+});
+
+test("controllo racconto: una foto ripetuta in due spread non manda in errore il controllo", () => {
+  const { project, style } = engineAlbum();
+  const copy = { ...project.spreads[3], id: "doppione" };
+  assert.doesNotThrow(() => checkStyle({ ...project, spreads: [...project.spreads, copy] }, style));
 });

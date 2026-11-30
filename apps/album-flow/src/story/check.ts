@@ -5,7 +5,7 @@ import type { LibraryAnalysis } from "../model/similar";
 import type { AlbumStyle, FixedSheet, SheetSlot } from "../style/types";
 import { slotMatches } from "./fixed";
 import { mixedRelatives } from "./paginate";
-import { storyPhotos } from "./photos";
+import { similarityOf, storyPhotos } from "./photos";
 import type { StoryPhoto } from "./types";
 
 /**
@@ -57,7 +57,6 @@ function findSheet(sheet: FixedSheet, chapterPhotos: readonly StoryPhoto[], spre
 }
 
 export function checkStyle(project: Project, style: AlbumStyle, analysis?: LibraryAnalysis): StyleCheck {
-  void analysis;
   const { photos } = storyPhotos(project, style);
   const photoOf = new Map(photos.map((photo) => [photo.assetId, photo]));
   const issues: StyleIssue[] = [];
@@ -92,8 +91,44 @@ export function checkStyle(project: Project, style: AlbumStyle, analysis?: Libra
     sheets.push(found === null ? { title: sheet.title, state: "n/a" } : found < 0 ? { title: sheet.title, state: "missing" } : { title: sheet.title, state: "ok", spread: found + 1 });
   }
 
-  issues.push(...pageIssues(project, style, photos, photoOf, chapterOfSpread, new Set(sheets.flatMap((sheet) => (sheet.spread ? [sheet.spread - 1] : []))), opening ? 0 : -1));
+  const sheetSpreads = new Set(sheets.flatMap((sheet) => (sheet.spread ? [sheet.spread - 1] : [])));
+  issues.push(...pageIssues(project, style, photos, photoOf, chapterOfSpread, sheetSpreads, opening ? 0 : -1));
+  issues.push(...storyIssues(project, style, photoOf, chapterOfSpread, sheetSpreads, opening ? 0 : -1, similarityOf(project, photos, analysis, false)));
   return { issues, sheets };
+}
+
+const MAX_SIMILAR_LINES = 5;
+const clock = (time: number) => { const date = new Date(time); return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`; };
+
+/** Simili su doppie diverse e doppie fuori ordine nel capitolo (fogli fissi e Apertura esclusi). */
+function storyIssues(project: Project, style: AlbumStyle, photoOf: ReadonlyMap<string, StoryPhoto>, chapterOfSpread: ReadonlyArray<string | null>, sheetSpreads: ReadonlySet<number>, openingIndex: number, similarOf: (assetId: string) => string | undefined): StyleIssue[] {
+  const issues: StyleIssue[] = [];
+  const inSpread = project.spreads.map((spread) => spread.areas.flatMap((area) => area.items.map((item) => photoOf.get(item.assetId))).filter((photo): photo is StoryPhoto => Boolean(photo)));
+  if (style.similar.neverApart) {
+    const seen = new Map<string, { photo: StoryPhoto; spread: number }>();
+    const pairs: string[] = [];
+    inSpread.forEach((photos, index) => {
+      for (const photo of photos) {
+        const group = similarOf(photo.assetId);
+        if (!group) continue;
+        const first = seen.get(group);
+        if (!first) { seen.set(group, { photo, spread: index }); continue; }
+        if (first.spread !== index && first.photo.assetId !== photo.assetId) pairs.push(`${first.photo.ref} (#${first.spread + 1}) e ${photo.ref} (#${index + 1})`);
+      }
+    });
+    if (pairs.length) issues.push({ message: `Simili su doppie diverse: ${pairs.slice(0, MAX_SIMILAR_LINES).join("; ")}${pairs.length > MAX_SIMILAR_LINES ? ` … e altre ${pairs.length - MAX_SIMILAR_LINES}` : ""}` });
+  }
+  const lastOfChapter = new Map<string, number>();
+  inSpread.forEach((photos, index) => {
+    const chapter = chapterOfSpread[index];
+    if (!chapter || index === openingIndex || sheetSpreads.has(index) || photos.length === 0) return;
+    const times = photos.map((photo) => photo.time);
+    const first = Math.min(...times);
+    const previous = lastOfChapter.get(chapter);
+    if (previous !== undefined && first < previous - style.scenes.pauseSeconds * 1000) issues.push({ spread: index + 1, message: `#${index + 1}: fuori ordine (${clock(first)} dopo ${clock(previous)})` });
+    lastOfChapter.set(chapter, Math.max(previous ?? -Infinity, ...times));
+  });
+  return issues;
 }
 
 /** Ruoli degli sposi da soli e dei parenti/invitati senza sposi (vocabolario del matrimonio). */

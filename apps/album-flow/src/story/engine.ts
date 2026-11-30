@@ -1,11 +1,11 @@
 import { AgentError } from "../agent/guards";
 import type { Project } from "../model/project";
-import { analyzeLibrary, type LibraryAnalysis } from "../model/similar";
+import type { LibraryAnalysis } from "../model/similar";
 import type { AlbumStyle, StyleChapter } from "../style/types";
 import { allocateSpreads, capScenes, fitRhythm, scenesOf } from "./budget";
 import { fillFor, fixedSheetsFor } from "./fixed";
 import { cutSpreads, pagesFor, selectUnits } from "./paginate";
-import { storyPhotos } from "./photos";
+import { similarityOf, storyPhotos } from "./photos";
 import type { StoryPhoto, StoryProposal, StorySpread } from "./types";
 
 /**
@@ -27,21 +27,6 @@ function mainRoles(photos: readonly StoryPhoto[]): string {
   return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([role]) => role).join(", ");
 }
 
-/** Gruppo di simili di ogni foto: quelli di Album Flow, più le note «simile a NNNN» dell'AI. */
-function similarity(project: Project, photos: readonly StoryPhoto[], analysis: LibraryAnalysis | undefined): (assetId: string) => string | undefined {
-  const groups = (analysis ?? analyzeLibrary(project)).groupOf;
-  const byRef = new Map(photos.map((photo) => [photo.ref.toLowerCase(), photo]));
-  const noted = new Map<string, string>();
-  for (const photo of photos) {
-    const match = /simile a\s+([\w.~-]+)/i.exec(photo.notes);
-    const other = match ? byRef.get(match[1].replace(/\.[a-z]+$/i, "").toLowerCase()) : undefined;
-    if (!other) continue;
-    const key = noted.get(other.assetId) ?? groups.get(other.assetId)?.id ?? `nota:${other.assetId}`;
-    noted.set(other.assetId, key);
-    noted.set(photo.assetId, key);
-  }
-  return (assetId) => noted.get(assetId) ?? groups.get(assetId)?.id;
-}
 
 /** Apertura: a sinistra il testo, a destra la foto orizzontale più forte della fine della giornata. */
 function openingSpread(style: AlbumStyle, chapter: StyleChapter, photos: readonly StoryPhoto[]): { spread: StorySpread; photo: StoryPhoto } | null {
@@ -58,7 +43,7 @@ function openingSpread(style: AlbumStyle, chapter: StyleChapter, photos: readonl
 export function proposeAlbum(project: Project, style: AlbumStyle, analysis?: LibraryAnalysis): StoryProposal {
   const { photos, missing } = storyPhotos(project, style);
   if (missing.length) throw new AgentError(`Mancano le schede di ${missing.length} foto: usa annotate_photos.`);
-  const similarOf = similarity(project, photos, analysis);
+  const similarOf = similarityOf(project, photos, analysis, true);
   const { minStrength } = style.scoring;
   const usable = photos.filter((photo) => photo.chapterId && (photo.strength >= minStrength || (photo.mandatory && photo.strength >= 2)));
 

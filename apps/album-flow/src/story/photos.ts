@@ -1,4 +1,5 @@
 import type { Project } from "../model/project";
+import { analyzeLibrary, type LibraryAnalysis } from "../model/similar";
 import type { AlbumStyle } from "../style/types";
 import { refOf } from "../agent/refs";
 import type { StoryPhoto } from "./types";
@@ -92,4 +93,23 @@ export function storyPhotos(project: Project, style: AlbumStyle): { photos: Stor
   photos.sort((a, b) => a.time - b.time || a.ref.localeCompare(b.ref));
   assignChapters(photos, style);
   return { photos, missing };
+}
+
+/**
+ * Gruppo di simili di ogni foto: quelli dell'analisi di Album Flow (se c'è) più le note «simile a NNNN» dell'AI.
+ * Senza analisi, `computeIfMissing` la calcola dal solo orario (il motore la usa; il controllo no, sarebbe troppo largo).
+ */
+export function similarityOf(project: Project, photos: readonly StoryPhoto[], analysis: LibraryAnalysis | undefined, computeIfMissing: boolean): (assetId: string) => string | undefined {
+  const groups = (analysis ?? (computeIfMissing ? analyzeLibrary(project) : undefined))?.groupOf ?? new Map<string, { id: string }>();
+  const byRef = new Map(photos.map((photo) => [photo.ref.toLowerCase(), photo]));
+  const noted = new Map<string, string>();
+  for (const photo of photos) {
+    const match = /simile a\s+([\w.~-]+)/i.exec(photo.notes);
+    const other = match ? byRef.get(match[1].replace(/\.[a-z]+$/i, "").toLowerCase()) : undefined;
+    if (!other) continue;
+    const key = noted.get(other.assetId) ?? groups.get(other.assetId)?.id ?? `nota:${other.assetId}`;
+    noted.set(other.assetId, key);
+    noted.set(photo.assetId, key);
+  }
+  return (assetId) => noted.get(assetId) ?? groups.get(assetId)?.id;
 }
