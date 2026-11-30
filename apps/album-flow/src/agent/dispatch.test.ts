@@ -6,6 +6,10 @@ import type { ImportCandidate } from "../model/import";
 import { serializeAlbumProject } from "../model/portability";
 import type { Project } from "../model/project";
 import { dispatchAgent, type AgentHost } from "./dispatch";
+import { BASE_STYLE } from "../style/base";
+import type { AlbumStyle } from "../style/types";
+
+const NOTED_STYLE: AlbumStyle = { ...BASE_STYLE, id: "mio", name: "Il mio stile", rules: [{ id: "bn", text: "Niente bianco e nero", source: "told", date: "2026-11-30" }] };
 
 const R = (index: number) => `DSC${String(1000 + index).padStart(5, "0")}`;
 const textOf = (content: DesktopAgentContent[]) => content.map((part) => (part.type === "text" ? part.text : "[immagine]")).join("\n");
@@ -14,6 +18,7 @@ function fakeHost(projects: Project[], activeId: string | null = projects[0]?.pr
   const log: string[] = [];
   let list = [...projects];
   let active = activeId;
+  const styleState = { style: NOTED_STYLE, fallback: false };
   const host: AgentHost = {
     projects: () => list,
     active: () => list.find((project) => project.projectId === active) ?? null,
@@ -34,14 +39,14 @@ function fakeHost(projects: Project[], activeId: string | null = projects[0]?.pr
       viewPhotos: async (_project, refs) => refs.map(() => "QUJD"),
       renderSpreads: async (_project, indexes) => { log.push(`anteprima ${indexes.join(",")}`); return "QUJD"; },
     },
-    styleNotes: () => "Niente bianco e nero",
+    style: () => styleState,
     scanFolder: async (): Promise<ImportCandidate[]> => [
       { fileName: "A001.jpg", absolutePath: "E:\\Lavoro\\A001.jpg", folder: "Lavoro", width: 6000, height: 4000, captureTimeMs: 1 },
       { fileName: "A002.jpg", absolutePath: "E:\\Lavoro\\Chiesa\\A002.jpg", folder: "Lavoro/Chiesa", width: 4000, height: 6000, captureTimeMs: 2 },
     ],
     readProjectFile: async () => null,
   };
-  return { host, log, current: () => host.active() };
+  return { host, log, current: () => host.active(), styleState };
 }
 
 test("page_layouts, set_layout, set_style e describe con dettagli", async () => {
@@ -179,4 +184,14 @@ test("open_project da file con lo stesso album già presente: si apre una copia,
   assert.ok(host.projects().some((project) => project.projectId === local.projectId && project.projectName === "Rossi"));
   assert.notEqual(host.active()?.projectId, local.projectId);
   assert.match(host.active()!.projectName, /Rossi \(da file\)/);
+});
+
+test("status: dice quale Stile usa il progetto, e se manca su questo PC", async () => {
+  const { host, styleState, current } = fakeHost([makeProject(3)]);
+  assert.match(textOf(await dispatchAgent(host, "status", {})), /Stile: Il mio stile/);
+  styleState.style = BASE_STYLE;
+  styleState.fallback = true;
+  host.commit((project) => ({ ...project, styleId: "di-un-altro-pc" }));
+  assert.equal(current()!.styleId, "di-un-altro-pc");
+  assert.match(textOf(await dispatchAgent(host, "status", {})), /Stile: Matrimonio \(base\) — lo Stile del progetto non c'è su questo PC/);
 });

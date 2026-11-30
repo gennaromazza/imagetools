@@ -37,7 +37,8 @@ export function createAlbumFlowMcpServer(call: AgentCall, styleGuide: string, ve
     try {
       const response = await call("get_style_notes", {});
       const notes = response.ok ? response.content.map((part) => (part.type === "text" ? part.text : "")).join("\n").trim() : "";
-      return notes ? `${styleGuide}\n## Note di stile del fotografo\n${notes}\n` : styleGuide;
+      // Album Flow risponde con lo Stile del fotografo già scritto per l'AI (titoli compresi).
+      return notes ? `${styleGuide}\n${notes}\n` : styleGuide;
     } catch {
       return styleGuide;
     }

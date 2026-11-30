@@ -8,6 +8,8 @@ import type { Project } from "../model/project";
 import type { LibraryAnalysis } from "../model/similar";
 import { dispatchAgent, type AgentHost } from "./dispatch";
 import { createAgentImaging } from "./imaging";
+import { migrateLegacyNotes } from "../style/guide";
+import { activeStyle, ensurePersonalStyle, loadStyles, saveStyles } from "../style/store";
 
 const ENABLED_KEY = "filex.albumFlow.agentEnabled";
 const NOTES_KEY = "filex.albumFlow.agentStyleNotes";
@@ -15,6 +17,14 @@ const NOTES_KEY = "filex.albumFlow.agentStyleNotes";
 export const agentEnabledSetting = (): boolean => { try { return localStorage.getItem(ENABLED_KEY) === "1"; } catch { return false; } };
 export const saveAgentEnabledSetting = (on: boolean) => { try { localStorage.setItem(ENABLED_KEY, on ? "1" : "0"); } catch { /* preferenza non salvata */ } };
 export const agentStyleNotes = (): string => { try { return localStorage.getItem(NOTES_KEY) ?? ""; } catch { return ""; } };
+const clearAgentStyleNotes = () => { try { localStorage.removeItem(NOTES_KEY); } catch { /* resta: si riprova al prossimo avvio */ } };
+
+/** Al primo avvio crea «Il mio stile» e vi porta le vecchie note di Connetti AI (una volta sola). */
+function prepareStyles(): void {
+  const own = ensurePersonalStyle(loadStyles());
+  const { list } = migrateLegacyNotes(agentStyleNotes(), own, own[0].id);
+  if (saveStyles(list)) clearAgentStyleNotes();
+}
 export const saveAgentStyleNotes = (notes: string) => { try { localStorage.setItem(NOTES_KEY, notes); } catch { /* preferenza non salvata */ } };
 
 /** Ciò che l'editor aperto offre al connettore: modifiche annullabili e analisi delle foto simili. */
@@ -75,7 +85,11 @@ export function useAgentBridge(options: AgentBridgeOptions): (agent: WorkspaceAg
         await api.saveAgentBackup(serializeAlbumProject(project), `${project.projectName}-${label}`);
       },
       images: createAgentImaging(),
-      styleNotes: agentStyleNotes,
+      style: () => {
+        const id = activeId();
+        const project = workspace.current && workspace.current.projectId === id ? workspace.current.current() : all().find((entry) => entry.projectId === id) ?? null;
+        return activeStyle(project, loadStyles());
+      },
       scanFolder: async (path) => {
         const scan = await scanDroppedPaths([path]);
         return enrichCandidates(scan.candidates, null);
@@ -93,6 +107,7 @@ export function useAgentBridge(options: AgentBridgeOptions): (agent: WorkspaceAg
   useEffect(() => {
     const api = getDesktop();
     if (!api?.onAgentRequest || !api.respondAgentRequest) return undefined;
+    prepareStyles();
     if (agentEnabledSetting()) void api.setAgentEnabled?.(true).catch(() => undefined);
     // Un comando alla volta: due modifiche dell'AI non si accavallano mai.
     let queue = Promise.resolve();

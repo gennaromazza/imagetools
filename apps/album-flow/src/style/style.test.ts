@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { sanitizeStyle } from "./sanitize";
 import { BASE_STYLE } from "./base";
-import { STYLE_STORAGE_KEY, exportStyleText, importStyleText, loadStyles, removeStyle, saveStyles, styleOfProject, upsertStyle } from "./store";
+import { migrateLegacyNotes, styleGuideText } from "./guide";
+import { STYLE_STORAGE_KEY, activeStyle, ensurePersonalStyle, exportStyleText, importStyleText, loadStyles, removeStyle, saveStyles, styleOfProject, upsertStyle } from "./store";
 import { makeProject } from "../model/fixtures";
 import { parseAlbumProject, serializeAlbumProject } from "../model/portability";
 import { STYLE_FORMAT, STYLE_VERSION, type AlbumStyle } from "./types";
@@ -221,4 +222,57 @@ test("stili inclusi: lo Stile di Gennaro è valido, coerente e con i fogli fissi
 
 test("stili inclusi: nel file di Gennaro nessun nome di cliente", () => {
   assert.doesNotMatch(gennaroText(), /Gaetano|Adelaide|Nicola|Carla|Giusy|E:\\/);
+});
+
+// ---------------------------------------------------------------------------
+// Guida per l'AI e migrazione delle vecchie note
+// ---------------------------------------------------------------------------
+
+const gennaroStyle = (): AlbumStyle => { const result = sanitizeStyle(JSON.parse(gennaroText())); assert.ok(result.ok); return (result as { style: AlbumStyle }).style; };
+
+test("guida: contiene capitoli, fogli fissi, abitudini di pagina e regole del fotografo", () => {
+  const style = gennaroStyle();
+  const guide = styleGuideText(style);
+  assert.match(guide, /Gennaro — Matrimonio/);
+  assert.match(guide, /Chiesa/);
+  assert.match(guide, /[Ff]irme/);
+  assert.match(guide, /foto sola.*riempi/i);
+  for (const rule of style.rules.filter((entry) => entry.source === "told")) assert.ok(guide.includes(rule.text), rule.id);
+  for (const sheet of style.fixedSheets) assert.ok(guide.includes(sheet.title), sheet.title);
+  for (const role of style.vocabulary.roles) assert.ok(guide.includes(role.code), role.code);
+});
+
+test("guida: resta corta (costa token a ogni sessione)", () => {
+  assert.ok(styleGuideText(gennaroStyle()).length < 7000, `${styleGuideText(gennaroStyle()).length} caratteri`);
+  assert.ok(styleGuideText(BASE_STYLE).length < 7000);
+});
+
+test("stile personale: al primo avvio si crea «Il mio stile» dallo Stile di base, una volta sola", () => {
+  const first = ensurePersonalStyle([]);
+  assert.equal(first.length, 1);
+  assert.equal(first[0].name, "Il mio stile");
+  assert.notEqual(first[0].id, BASE_STYLE.id);
+  assert.deepEqual(first[0].fixedSheets, BASE_STYLE.fixedSheets);
+  assert.deepEqual(ensurePersonalStyle(first), first);
+});
+
+test("migrazione: le vecchie note diventano una regola, una volta sola", () => {
+  const list = [sampleStyle({ id: "mio", rules: [] })];
+  const once = migrateLegacyNotes("  Niente bianco e nero.  ", list, "mio");
+  assert.equal(once.migrated, true);
+  assert.deepEqual(once.list[0].rules.map((rule) => [rule.text, rule.source, rule.from]), [["Niente bianco e nero.", "told", "note di Connetti AI"]]);
+  const twice = migrateLegacyNotes("Niente bianco e nero.", once.list, "mio");
+  assert.equal(twice.migrated, false);
+  assert.equal(twice.list[0].rules.length, 1);
+  assert.equal(migrateLegacyNotes("   ", list, "mio").migrated, false);
+  assert.equal(migrateLegacyNotes("nota", list, "che-non-esiste").migrated, false);
+});
+
+test("stile attivo: senza progetto o senza scelta vale lo Stile personale", () => {
+  const mine = sampleStyle({ id: "mio", name: "Il mio stile" });
+  const other = sampleStyle({ id: "altro", name: "Altro" });
+  assert.deepEqual(activeStyle(null, [mine, other]), { style: mine, fallback: false });
+  assert.equal(activeStyle(makeProject(1), [mine, other]).style.id, "mio");
+  assert.deepEqual(activeStyle(makeProject(1, { styleId: "altro" }), [mine, other]), { style: other, fallback: false });
+  assert.equal(activeStyle(null, []).style.name, "Il mio stile");
 });

@@ -1,4 +1,5 @@
 import type { Project } from "../model/project";
+import { BASE_STYLE } from "./base";
 import { sanitizeStyle } from "./sanitize";
 import type { AlbumStyle } from "./types";
 
@@ -47,6 +48,20 @@ export function removeStyle(list: readonly AlbumStyle[], id: string): AlbumStyle
 export function styleOfProject(project: Project, list: readonly AlbumStyle[], fallbackStyle: AlbumStyle): { style: AlbumStyle; fallback: boolean } {
   const style = project.styleId ? list.find((entry) => entry.id === project.styleId) : undefined;
   return style ? { style, fallback: false } : { style: fallbackStyle, fallback: true };
+}
+
+export const PERSONAL_STYLE_ID = "mio-stile";
+
+/** Al primo avvio il fotografo ha «Il mio stile», copia dello Stile di base: è quello che poi insegna. */
+export function ensurePersonalStyle(list: readonly AlbumStyle[]): AlbumStyle[] {
+  if (list.length > 0) return [...list];
+  return [{ ...BASE_STYLE, id: PERSONAL_STYLE_ID, name: "Il mio stile", updatedAt: new Date().toISOString(), rules: [...BASE_STYLE.rules] }];
+}
+
+/** Lo Stile che il connettore usa: quello del progetto, oppure il primo dell'archivio (lo Stile personale). */
+export function activeStyle(project: Project | null, list: readonly AlbumStyle[]): { style: AlbumStyle; fallback: boolean } {
+  const own = ensurePersonalStyle(list);
+  return project ? styleOfProject(project, own, own[0]) : { style: own[0], fallback: false };
 }
 
 export function exportStyleText(style: AlbumStyle): string {

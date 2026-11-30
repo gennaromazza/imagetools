@@ -14,6 +14,8 @@ import { annotatePhotos, checkAlbum, describePageLayouts, describeSpreads, listP
 import { setPageLayout, setPagesStyle, type PageName, type PagesStyle } from "./layouts";
 import { AgentError, applyAlbumPlan, moveSpread, removeSpreads, setSpread, swapPhoto, type PlanSpread } from "./plan";
 import { refOf, resolveRefs } from "./refs";
+import { styleGuideText } from "../style/guide";
+import type { AlbumStyle } from "../style/types";
 
 /** Disegno di provini e anteprime (JPEG in base64), fatto dal renderer con canvas. */
 export interface AgentImaging {
@@ -33,7 +35,8 @@ export interface AgentHost {
   analysis(): LibraryAnalysis | undefined;
   backup(project: Project, label: string): Promise<void>;
   images: AgentImaging;
-  styleNotes(): string;
+  /** Lo Stile del progetto aperto (o quello personale del fotografo); fallback = il progetto ne indica uno che qui non c'è. */
+  style(): { style: AlbumStyle; fallback: boolean };
   /** Foto di una cartella (con sottocartelle), già completate con misure e ora di scatto. Solo lettura. */
   scanFolder(path: string): Promise<ImportCandidate[]>;
   readProjectFile(path: string): Promise<string | null>;
@@ -140,7 +143,11 @@ export async function dispatchAgent(host: AgentHost, tool: string, rawArgs: Reco
   switch (tool) {
     case "status": {
       const project = host.active();
-      return text(project ? projectSummary(project) : `Nessun progetto aperto. Progetti: ${host.projects().length}.`);
+      if (!project) return text(`Nessun progetto aperto. Progetti: ${host.projects().length}.`);
+      const { style, fallback } = host.style();
+      const missing = fallback && project.styleId ? " — lo Stile del progetto non c'è su questo PC" : "";
+      return text(`${projectSummary(project)}
+Stile: ${style.name}${missing}`);
     }
     case "list_projects":
       return text(host.projects().map(projectLine).join("\n") || "Nessun progetto.");
@@ -281,7 +288,7 @@ export async function dispatchAgent(host: AgentHost, tool: string, rawArgs: Reco
     case "check_album":
       return text(checkAlbum(requireActive(host), host.analysis()));
     case "get_style_notes":
-      return text(host.styleNotes());
+      return text(styleGuideText(host.style().style));
     default:
       throw new AgentError(`Comando sconosciuto: ${tool}.`);
   }
