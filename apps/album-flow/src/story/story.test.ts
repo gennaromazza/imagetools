@@ -6,8 +6,9 @@ import type { AlbumStyle } from "../style/types";
 import { refAt, weddingProject } from "./fixtures";
 import { relationOf, storyPhotos } from "./photos";
 import { allocateSpreads, capScenes, fitRhythm, scenesOf } from "./budget";
-import { fixedSheetsFor } from "./fixed";
+import { fixedSheetsFor, slotMatches } from "./fixed";
 import { cutSpreads, pagesFor, selectUnits } from "./paginate";
+import { proposeAlbum } from "./engine";
 import type { StoryPhoto } from "./types";
 
 const GENNARO_FILE = new URL("../../../../tools/album-ai/stile/gennaro.filex-stile.json", import.meta.url);
@@ -154,7 +155,7 @@ test("fogli fissi: chiesa, firme a sinistra e gruppi a destra dopo il rito; i de
 });
 
 test("fogli fissi: senza foto delle firme il foglio non si fa e lo si dice", () => {
-  const photos = chapterPhotos("chiesa").filter((entry) => entry.role !== "firme");
+  const photos = chapterPhotos("chiesa").filter((entry) => entry.role !== "firme" && entry.role !== "rinfresco");
   const result = fixedSheetsFor("chiesa", photos, gennaro());
   assert.equal(result.spreads.some((entry) => entry.sheetId === "chiesa-firme"), false);
   assert.ok(result.missing.includes("Firme e gruppi all'altare"));
@@ -224,4 +225,59 @@ test("pagine: niente verticale sola, foglio intero con molte foto, riempi sulla 
   assert.deepEqual(pair.fill.sort(), ["left", "right"]);
   const crowded = pagesFor(project, style, horizontals.slice(0, 6), { full: 5, total: 10 });
   for (const page of [crowded.left, crowded.right]) if (page && page.length > 1) assert.ok((crowded.hero ?? []).filter((ref) => page.includes(ref)).length <= 1);
+});
+
+// ---------------------------------------------------------------------------
+// proposeAlbum
+// ---------------------------------------------------------------------------
+
+/** Lo Stile di Gennaro in scala per il matrimonio di prova (circa 180 foto invece di 550). */
+function smallGennaro(): AlbumStyle {
+  const style = gennaro();
+  const spreads: Record<string, { min: number; max: number }> = { apertura: { min: 1, max: 1 }, "casa-sposo": { min: 2, max: 3 }, "casa-sposa": { min: 3, max: 4 }, chiesa: { min: 4, max: 6 }, esterni: { min: 2, max: 3 }, ristorante: { min: 3, max: 5 } };
+  return { ...style, size: { ...style.size, spreads: { min: 15, target: 17, max: 20 } }, chapters: style.chapters.map((chapter) => ({ ...chapter, spreads: spreads[chapter.id] })) };
+}
+
+test("proposta: album completo, ordinato, senza foto ripetute, con tutti i fogli fissi possibili", () => {
+  const project = weddingProject();
+  const style = smallGennaro();
+  const proposal = proposeAlbum(project, style);
+  const refs = proposal.spreads.flatMap((spread) => [...(spread.left ?? []), ...(spread.right ?? []), ...(spread.full ?? [])]);
+  assert.equal(new Set(refs).size, refs.length, "nessuna foto ripetuta");
+  assert.equal(proposal.styleId, style.id);
+  const order = style.chapters.map((chapter) => chapter.id);
+  const positions = proposal.spreads.map((spread) => order.indexOf(spread.chapterId));
+  assert.ok(positions.every((position, index) => index === 0 || position >= positions[index - 1]), "capitoli in ordine");
+  const opening = proposal.spreads[0];
+  assert.equal(opening.chapterId, "apertura");
+  assert.equal(opening.left, undefined);
+  assert.equal(opening.right?.length, 1);
+  for (const chapter of style.chapters) {
+    const count = proposal.spreads.filter((spread) => spread.chapterId === chapter.id).length;
+    assert.ok(count >= 1 && count <= chapter.spreads.max + 1, `${chapter.title}: ${count} doppie`);
+  }
+  const sheets = new Set(proposal.spreads.map((spread) => spread.sheetId).filter(Boolean));
+  for (const sheet of style.fixedSheets) assert.ok(sheets.has(sheet.id), `foglio fisso ${sheet.title}`);
+  assert.ok(proposal.spreads.every((spread) => spread.reason.length > 5));
+  const byName = byRef(storyPhotos(project, style).photos);
+  for (const spread of proposal.spreads.filter((entry) => !entry.sheetId)) {
+    for (const page of [spread.left, spread.right, spread.full]) if (page?.length === 1) assert.equal(byName.get(page[0])!.orientation, "o", spread.reason);
+  }
+  assert.deepEqual(proposeAlbum(project, style), proposal, "stessa proposta a ogni chiamata");
+  assert.ok(proposal.leftOut.every((entry) => entry.reason.length > 0));
+});
+
+test("proposta: senza schede non si propone niente", () => {
+  const project = weddingProject();
+  project.assets = project.assets.map((asset, index) => (index < 4 ? { ...asset, agentNote: undefined } : asset));
+  assert.throws(() => proposeAlbum(project, smallGennaro()), /Mancano le schede di 4 foto/);
+});
+
+test("fogli fissi: le parole valgono solo per i ruoli indicati", () => {
+  const slot = { roles: ["invitati", "rito"], max: 11, words: ["sedut"], wordRoles: ["rito"] };
+  assert.equal(slotMatches(photo({ role: "invitati", expression: "invitati nei banchi" }), slot), true);
+  assert.equal(slotMatches(photo({ role: "rito", expression: "omelia" }), slot), false);
+  assert.equal(slotMatches(photo({ role: "rito", expression: "sposi seduti" }), slot), true);
+  const result = sanitizeStyle({ ...gennaro(), fixedSheets: [{ id: "x", title: "X", chapter: "chiesa", anchor: { at: "start" }, group: slot }] });
+  assert.ok(result.ok && result.style.fixedSheets[0].group?.wordRoles?.[0] === "rito");
 });

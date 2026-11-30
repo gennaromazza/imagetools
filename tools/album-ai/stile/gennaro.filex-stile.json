@@ -84,7 +84,8 @@
       "title": "Chiesa",
       "moments": [
         "CER",
-        "USC"
+        "USC",
+        "RIC"
       ],
       "spreads": {
         "min": 10,
@@ -263,6 +264,9 @@
           "ride",
           "inginocch",
           "sorrid"
+        ],
+        "wordRoles": [
+          "rito"
         ]
       }
     },

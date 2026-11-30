@@ -65,7 +65,7 @@ export const BASE_STYLE: AlbumStyle = {
     { id: "apertura", title: "Apertura", moments: [], spreads: { min: 1, max: 1 }, note: "testo a sinistra, una foto forte a destra" },
     { id: "casa-sposo", title: "Casa sposo", moments: ["PSO"], spreads: { min: 5, max: 9 } },
     { id: "casa-sposa", title: "Casa sposa", moments: ["PSA", "USC"], spreads: { min: 8, max: 16 } },
-    { id: "chiesa", title: "Chiesa", moments: ["CER", "USC"], spreads: { min: 8, max: 12 } },
+    { id: "chiesa", title: "Chiesa", moments: ["CER", "USC", "RIC"], spreads: { min: 8, max: 12 } },
     { id: "esterni", title: "Esterni", moments: ["COP"], spreads: { min: 6, max: 12 }, photosPerSpread: 3 },
     { id: "ristorante", title: "Ristorante", moments: ["RIC"], spreads: { min: 6, max: 10 } },
   ],

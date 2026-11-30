@@ -25,7 +25,7 @@ export function slotMatches(photo: StoryPhoto, slot: SheetSlot): boolean {
   if (!slot.roles.includes(photo.role)) return false;
   if (slot.kinds?.length && !slot.kinds.includes(photo.kind)) return false;
   if (slot.orientation && photo.orientation !== slot.orientation) return false;
-  if (slot.words?.length) {
+  if (slot.words?.length && (!slot.wordRoles?.length || slot.wordRoles.includes(photo.role))) {
     const text = photo.expression.toLowerCase();
     if (!slot.words.some((word) => text.includes(word))) return false;
   }

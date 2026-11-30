@@ -14,7 +14,7 @@ function slot(side: SheetSlot): string {
   if (side.kinds?.length) parts.push(`tipi ${side.kinds.join("/")}`);
   if (side.orientation) parts.push(side.orientation === "o" ? "orizzontale" : "verticale");
   if (side.varyKinds) parts.push("di tipi diversi");
-  if (side.words?.length) parts.push(`con «${side.words.join("», «")}»`);
+  if (side.words?.length) parts.push(`${side.wordRoles?.length ? `${side.wordRoles.join("/")} solo ` : ""}con «${side.words.join("», «")}»`);
   return parts.join(", ");
 }
 

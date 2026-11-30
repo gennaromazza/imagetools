@@ -98,6 +98,8 @@ function slot(read: Reader, value: unknown, path: string): SheetSlot | undefined
   if (raw.min !== undefined) result.min = read.num(raw.min, `${path}, foto minime`, 0, result.max, 1);
   const words = read.cap(asTexts(raw.words).map((word) => clip(word.toLowerCase(), LIMITS.code)), LIMITS.slotList, `parole in ${path}`);
   if (words.length) result.words = words;
+  const wordRoles = read.cap(asTexts(raw.wordRoles), LIMITS.slotList, `voci nei ruoli delle parole di ${path}`);
+  if (words.length && wordRoles.length) result.wordRoles = wordRoles;
   const kinds = read.cap(asTexts(raw.kinds), LIMITS.slotList, `voci nei tipi di ${path}`);
   if (kinds.length) result.kinds = kinds;
   if (raw.orientation === "o" || raw.orientation === "v") result.orientation = raw.orientation;

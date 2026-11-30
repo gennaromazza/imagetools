@@ -33,6 +33,8 @@ export interface SheetSlot {
   max: number;
   /** Parole da cercare nell'espressione della scheda (minuscole, anche parziali: «sedut»). */
   words?: string[];
+  /** Ruoli a cui valgono le parole (gli altri ruoli del lato entrano senza); assente = tutti. */
+  wordRoles?: string[];
   kinds?: string[];
   orientation?: "o" | "v";
   /** Dettagli di tipi diversi (non tre anelli). */
