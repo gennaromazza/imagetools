@@ -293,7 +293,7 @@ Stile: ${style.name}${missing}`);
       return [{ type: "text", text: `Spread ${indexes[0] + 1}–${indexes[indexes.length - 1] + 1} di ${project.spreads.length}` }, image(await host.images.renderSpreads(project, indexes))];
     }
     case "check_album":
-      return text(checkAlbum(requireActive(host), host.analysis()));
+      return text(checkAlbum(requireActive(host), host.analysis(), host.style().style));
     case "get_style_notes":
       return text(styleGuideText(host.style().style));
     case "style_profile":

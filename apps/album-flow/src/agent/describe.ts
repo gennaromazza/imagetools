@@ -7,6 +7,8 @@ import type { LibraryAnalysis } from "../model/similar";
 import { refOf, resolveRefs } from "./refs";
 import { spreadRevision } from "./guards";
 import { listPageLayouts, pageReport, type PageName } from "./layouts";
+import { checkStyle } from "../story/check";
+import type { AlbumStyle } from "../style/types";
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
@@ -211,7 +213,30 @@ export function similarGroups(project: Project, analysis: LibraryAnalysis): stri
 /**
  * Effettua controlli sulla qualità e integrità dell'album.
  */
-export function checkAlbum(project: Project, analysis: LibraryAnalysis | undefined): string {
+export function checkAlbum(project: Project, analysis: LibraryAnalysis | undefined, style?: AlbumStyle): string {
+  const technical = technicalProblems(project, analysis);
+  if (!style) return technical.length ? technical.join("\n") : "Nessun problema";
+  const section = styleSection(project, style, analysis);
+  if (technical.length === 0 && !section.problems) return `Nessun problema\n${section.text}`;
+  return [...technical, section.text].join("\n");
+}
+
+const MAX_STYLE_LINES = 40;
+
+/** La sezione «Stile» di check_album: problemi rispetto allo Stile e fogli fissi spuntati. */
+function styleSection(project: Project, style: AlbumStyle, analysis: LibraryAnalysis | undefined): { text: string; problems: boolean } {
+  if (!project.assets.some((asset) => asset.agentNote)) return { text: "Stile: servono le schede (annotate_photos) per controllarlo.", problems: true };
+  const { issues, sheets } = checkStyle(project, style, analysis);
+  const lines = issues.slice(0, MAX_STYLE_LINES).map((issue) => `- ${issue.message}`);
+  if (issues.length > MAX_STYLE_LINES) lines.push(`… e altri ${issues.length - MAX_STYLE_LINES}`);
+  const marks = sheets.map((sheet) => (sheet.state === "ok" ? `✔ ${sheet.title} (#${sheet.spread})` : sheet.state === "missing" ? `✘ ${sheet.title}` : `– ${sheet.title} (non applicabile)`));
+  return {
+    text: [`Stile «${style.name}»:`, ...(lines.length ? lines : ["- nessun problema"]), ...(marks.length ? [`Fogli fissi: ${marks.join(" · ")}`] : [])].join("\n"),
+    problems: issues.length > 0 || sheets.some((sheet) => sheet.state === "missing"),
+  };
+}
+
+function technicalProblems(project: Project, analysis: LibraryAnalysis | undefined): string[] {
   const problems: string[] = [];
   const refs = refOf(project);
   const usage = assetUsage(project);
@@ -317,6 +342,5 @@ export function checkAlbum(project: Project, analysis: LibraryAnalysis | undefin
   });
   if (emptyPages.length > 0) problems.push(`Pagine con molto bianco (prova page_layouts o cambia le foto della pagina): ${emptyPages.join("; ")}`);
 
-  if (problems.length === 0) return "Nessun problema";
-  return problems.join("\n");
+  return problems;
 }

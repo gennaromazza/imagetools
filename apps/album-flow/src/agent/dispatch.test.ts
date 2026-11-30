@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { DesktopAgentContent } from "@photo-tools/desktop-contracts";
 import { makeProject } from "../model/fixtures";
 import { weddingProject } from "../story/fixtures";
+import { spreadRevision } from "./plan";
 import type { ImportCandidate } from "../model/import";
 import { serializeAlbumProject } from "../model/portability";
 import type { Project } from "../model/project";
@@ -274,4 +275,23 @@ test("propose_album apply: impagina; con replace fa prima la copia di sicurezza"
   await dispatchAgent(wedding.host, "propose_album", { apply: true, replace: true });
   assert.ok(wedding.log.some((line) => line.startsWith("backup prima-di-ricostruire")));
   assert.equal(wedding.current()!.spreads.length, first);
+});
+
+test("check_album: controlla anche lo Stile, con i fogli fissi spuntati", async () => {
+  const wedding = fakeHost([weddingProject()]);
+  await dispatchAgent(wedding.host, "propose_album", { apply: true });
+  const report = textOf(await dispatchAgent(wedding.host, "check_album", {}));
+  assert.match(report, /Stile «Il mio stile»:/);
+  assert.match(report, /Fogli fissi: .*✔ Firme e gruppi all'altare \(#\d+\)/);
+  const project = wedding.current()!;
+  const signatures = new Set(project.assets.filter((asset) => asset.agentNote?.role === "firme").map((asset) => asset.id));
+  const index = project.spreads.findIndex((spread) => spread.areas.some((area) => area.items.some((item) => signatures.has(item.assetId))));
+  await dispatchAgent(wedding.host, "remove_spread", { spreads: [{ index: index + 1, revision: spreadRevision(project.spreads[index]) }] });
+  assert.match(textOf(await dispatchAgent(wedding.host, "check_album", {})), /✘ Firme e gruppi all'altare/);
+});
+
+test("check_album: senza schede lo Stile non si controlla e lo dice", async () => {
+  const { host } = fakeHost([makeProject(6)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0), R(1)], right: [R(2)] }] });
+  assert.match(textOf(await dispatchAgent(host, "check_album", {})), /Stile: servono le schede \(annotate_photos\) per controllarlo/);
 });
