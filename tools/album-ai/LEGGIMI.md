@@ -1,5 +1,9 @@
 # Album AI — impaginazione automatica nello stile di Gennaro
 
+> Dal 2026-11-26 il modo preferito è il **connettore AI** di Album Flow (strumenti MCP `album-flow`, tasto «Connetti AI»):
+> l'album si costruisce dentro l'app, in diretta. Questi script restano il ripiego quando il connettore non c'è; le
+> regole di stile sono riportate anche nella skill `/impagina-album`.
+
 Strumento di sviluppo (non distribuito con la Suite): dalla selezione JPG di un matrimonio produce un progetto
 Album Flow già impaginato (`.filex-album.json`, da aprire con Home → «Apri progetto…»). Non modifica Album Flow,
 non scrive mai nelle cartelle delle foto originali. Per usarlo con Claude Code: skill `/impagina-album`.

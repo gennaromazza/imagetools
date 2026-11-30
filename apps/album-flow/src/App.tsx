@@ -20,6 +20,7 @@ import {
   createDemoProject, loadActiveProjectId, loadProjects, mergeIncomingProject, projectFromHandoff, saveActiveProjectId, saveProjects,
 } from "./model/store";
 import { browserWriter, chooseDesktopWriter, exportProjectFile } from "./render/export";
+import { useAgentBridge } from "./agent/useAgentBridge";
 
 const WAITING = "In attesa di una selezione da Image Select Pro.";
 
@@ -112,6 +113,14 @@ export function App() {
   const activeForLink = useRef(active);
   activeForLink.current = active;
   const onProjectFileSaved = useCallback((path: string | null) => { if (activeForLink.current) void fileSync.linkExported(activeForLink.current, path); }, [fileSync]);
+  // Connettore AI (MCP): i comandi dell'AI collegata aprono, creano e impaginano album come i pulsanti.
+  const registerAgent = useAgentBridge({
+    projects,
+    activeId,
+    open: openAlbum,
+    add: (project) => { upsert(project, true); setStartInSocial(false); setActiveId(project.projectId); },
+    replace: (project) => upsert(project, true),
+  });
 
   // Passaggio da Image Select Pro / Archivio Flow tramite l'app desktop.
   useEffect(() => {
@@ -236,6 +245,7 @@ export function App() {
           fileStatus={fileSync.status}
           onSaveToFile={fileSync.enabled ? saveActiveToFile : undefined}
           onProjectFileSaved={onProjectFileSaved}
+          onAgent={registerAgent}
         />
       ) : (
         <Home
