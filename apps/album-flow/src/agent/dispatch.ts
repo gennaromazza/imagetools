@@ -21,6 +21,7 @@ import { applyProposal } from "../story/apply";
 import type { AlbumStyle } from "../style/types";
 import { photoCommand } from "./photo-commands";
 import { spreadCommand } from "./spread-commands";
+import { textCommand } from "./text-commands";
 import type { AreaTemplate } from "@photo-tools/shared-types";
 
 /** Disegno di provini e anteprime (JPEG in base64), fatto dal renderer con canvas. */
@@ -289,6 +290,8 @@ Stile: ${style.name}${missing}`);
       return text(photoCommand(host, args, (updater) => change(host, updater)));
     case "spread":
       return text(spreadCommand(host, args, (updater) => change(host, updater)));
+    case "text":
+      return text(textCommand(host, args, (updater) => change(host, updater)));
     case "describe_spreads": {
       const from = Math.max(1, asNumber(args.from, 1));
       return text(describeSpreads(requireActive(host), from - 1, Number.isFinite(asNumber(args.count)) ? asNumber(args.count) : undefined, args.details === true));

@@ -154,6 +154,9 @@ export function describeSpreads(project: Project, from = 0, count?: number, deta
       return `${name} (bianco ${percent(report.white)}): ${report.shares.map(entry => `${refs.get(entry.assetId) ?? "?"}=${percent(entry.share)}`).join(",")}`;
     };
     const pages = s.split === "full" ? [page(0, "intero")] : [page(0, "sx"), page(1, "dx")];
+    // Con `details` anche i testi (id e inizio), per modificarli o toglierli con il comando text.
+    const texts = details ? (s.overlays ?? []).flatMap((overlay) => (overlay.kind === "text" ? [`${overlay.id} «${overlay.text.replace(/\s+/g, " ").slice(0, 40)}»`] : [])) : [];
+    if (texts.length) pages.push(`testi: ${texts.join(", ")}`);
     lines.push(`#${idx} rev=${rev} | ${pages.join(" | ")}`);
   }
   

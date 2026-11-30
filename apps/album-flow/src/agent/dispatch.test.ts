@@ -397,3 +397,35 @@ test("spread: preferiti e modelli del fotografo", async () => {
   assert.equal(JSON.stringify(current()!.spreads[1].areas[0].layout).replace(/"itemId":"[^"]+"/g, ""), JSON.stringify(current()!.spreads[0].areas[0].layout).replace(/"itemId":"[^"]+"/g, ""));
   await assert.rejects(() => dispatchAgent(host, "spread", { index: 2, revision: rev(current()!, 1), action: "apply_template", page: "left", id: "nessuno" }), /Modello nessuno non trovato/);
 });
+
+const textsOf = (project: Project, index: number) => (project.spreads[index].overlays ?? []).filter((overlay) => overlay.kind === "text");
+
+test("text: stili, aggiungi, modifica, togli; describe_spreads li mostra", async () => {
+  const { host, current } = fakeHost([makeProject(6)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ right: [R(0)] }, { left: [R(1)], right: [R(2)] }] });
+  const presets = textOf(await dispatchAgent(host, "text", { action: "presets" }));
+  assert.match(presets, /headline · Titolo · /);
+  assert.match(presets, /Copertine e titoli/);
+  const added = textOf(await dispatchAgent(host, "text", { action: "add", index: 1, revision: rev(current()!, 0), page: "left", text: "Anna e Luca", y: 0.4 }));
+  const [overlay] = textsOf(current()!, 0);
+  assert.equal(overlay.kind === "text" && overlay.text, "Anna e Luca");
+  assert.ok(overlay.x + overlay.w / 2 < 0.5, "sulla pagina sinistra");
+  assert.match(added, new RegExp(`testi: ${overlay.id} «Anna e Luca»`));
+  assert.match(textOf(await dispatchAgent(host, "describe_spreads", { details: true })), /testi: tx\S* «Anna e Luca»/);
+  await dispatchAgent(host, "text", { action: "edit", index: 1, revision: rev(current()!, 0), id: overlay.id, text: "Anna & Luca · 12 giugno 2026" });
+  assert.equal((textsOf(current()!, 0)[0] as { text: string }).text, "Anna & Luca · 12 giugno 2026");
+  await assert.rejects(() => dispatchAgent(host, "text", { action: "edit", index: 1, revision: "vecchia", id: overlay.id, text: "x" }), /Lo spread è cambiato/);
+  await dispatchAgent(host, "text", { action: "remove", index: 1, revision: rev(current()!, 0), id: overlay.id });
+  assert.equal(textsOf(current()!, 0).length, 0);
+  await assert.rejects(() => dispatchAgent(host, "text", { action: "remove", index: 1, revision: rev(current()!, 0), id: "tx_nessuno" }), /Il testo tx_nessuno non è nello spread 1/);
+  await assert.rejects(() => dispatchAgent(host, "text", { action: "add", index: 1, revision: rev(current()!, 0), page: "left", text: "" }), /Manca il testo/);
+});
+
+test("text: pagina sbagliata, frase del Racconto e azione sconosciuta", async () => {
+  const { host, current } = fakeHost([makeProject(6)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)], right: [R(1)] }, { full: [R(2), R(3)] }] });
+  await assert.rejects(() => dispatchAgent(host, "text", { action: "add", index: 2, revision: rev(current()!, 1), page: "left", text: "Ciao" }), /foglio intero: usa page «full»/);
+  await dispatchAgent(host, "text", { action: "phrase", index: 1, revision: rev(current()!, 0), page: "right" });
+  assert.ok(textsOf(current()!, 0).length >= 1, "la frase è inserita");
+  await assert.rejects(() => dispatchAgent(host, "text", { action: "canta" }), /Azioni di text: presets, add, edit, remove, phrase/);
+});
