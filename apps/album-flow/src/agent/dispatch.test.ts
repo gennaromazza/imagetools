@@ -19,6 +19,8 @@ function fakeHost(projects: Project[], activeId: string | null = projects[0]?.pr
   let list = [...projects];
   let active = activeId;
   const styleState = { style: NOTED_STYLE, fallback: false };
+  const styles = { list: [NOTED_STYLE] as AlbumStyle[] };
+  const files = new Map<string, string>();
   const host: AgentHost = {
     projects: () => list,
     active: () => list.find((project) => project.projectId === active) ?? null,
@@ -40,13 +42,15 @@ function fakeHost(projects: Project[], activeId: string | null = projects[0]?.pr
       renderSpreads: async (_project, indexes) => { log.push(`anteprima ${indexes.join(",")}`); return "QUJD"; },
     },
     style: () => styleState,
+    styles: () => styles.list,
+    saveStyles: (next) => { styles.list = [...next]; return true; },
     scanFolder: async (): Promise<ImportCandidate[]> => [
       { fileName: "A001.jpg", absolutePath: "E:\\Lavoro\\A001.jpg", folder: "Lavoro", width: 6000, height: 4000, captureTimeMs: 1 },
       { fileName: "A002.jpg", absolutePath: "E:\\Lavoro\\Chiesa\\A002.jpg", folder: "Lavoro/Chiesa", width: 4000, height: 6000, captureTimeMs: 2 },
     ],
-    readProjectFile: async () => null,
+    readProjectFile: async (path) => files.get(path) ?? null,
   };
-  return { host, log, current: () => host.active(), styleState };
+  return { host, log, current: () => host.active(), styleState, styles, files };
 }
 
 test("page_layouts, set_layout, set_style e describe con dettagli", async () => {
@@ -194,4 +198,51 @@ test("status: dice quale Stile usa il progetto, e se manca su questo PC", async 
   host.commit((project) => ({ ...project, styleId: "di-un-altro-pc" }));
   assert.equal(current()!.styleId, "di-un-altro-pc");
   assert.match(textOf(await dispatchAgent(host, "status", {})), /Stile: Matrimonio \(base\) — lo Stile del progetto non c'è su questo PC/);
+});
+
+// ---------------------------------------------------------------------------
+// Comandi dello Stile
+// ---------------------------------------------------------------------------
+
+test("style_profile: la guida dello Stile e gli Stili disponibili", async () => {
+  const { host } = fakeHost([makeProject(3)]);
+  const out = textOf(await dispatchAgent(host, "style_profile", {}));
+  assert.match(out, /# Stile del fotografo: Il mio stile/);
+  assert.match(out, /Niente bianco e nero/);
+  assert.match(out, /mio · Il mio stile · matrimonio \(in uso\)/);
+});
+
+test("use_style_profile: il progetto aperto usa lo Stile scelto; id sconosciuto rifiutato", async () => {
+  const { host, current, styles } = fakeHost([makeProject(3)]);
+  styles.list = [NOTED_STYLE, { ...BASE_STYLE, id: "secondo", name: "Secondo" }];
+  assert.match(textOf(await dispatchAgent(host, "use_style_profile", { id: "secondo" })), /Secondo/);
+  assert.equal(current()!.styleId, "secondo");
+  await assert.rejects(() => dispatchAgent(host, "use_style_profile", { id: "nessuno" }), /Stile non trovato/);
+  assert.equal(current()!.styleId, "secondo");
+});
+
+test("style_rule: aggiunge e toglie regole dello Stile attivo", async () => {
+  const { host, styles } = fakeHost([makeProject(3)]);
+  const added = textOf(await dispatchAgent(host, "style_rule", { add: "Il brindisi con i sorrisi più belli." }));
+  assert.match(added, /Il brindisi con i sorrisi più belli\./);
+  const rule = styles.list[0].rules.find((entry) => entry.text === "Il brindisi con i sorrisi più belli.");
+  assert.equal(rule?.source, "told");
+  assert.match(rule?.date ?? "", /^\d{4}-\d{2}-\d{2}$/);
+  await dispatchAgent(host, "style_rule", { remove: "bn" });
+  assert.equal(styles.list[0].rules.some((entry) => entry.id === "bn"), false);
+  await assert.rejects(() => dispatchAgent(host, "style_rule", {}), /add o remove/);
+  await assert.rejects(() => dispatchAgent(host, "style_rule", { remove: "non-esiste" }), /Regola non trovata/);
+});
+
+test("import_style_profile: legge il file, salva lo Stile e dice gli avvisi; file rovinato rifiutato", async () => {
+  const { host, styles, files } = fakeHost([makeProject(3)]);
+  files.set("D:\stili\altro.filex-stile.json", JSON.stringify({ ...BASE_STYLE, id: "altro", name: "Altro fotografo", pages: { ...BASE_STYLE.pages, gapCm: 9 } }));
+  files.set("D:\stili\rotto.filex-stile.json", "{rotto");
+  const out = textOf(await dispatchAgent(host, "import_style_profile", { path: "D:\stili\altro.filex-stile.json" }));
+  assert.match(out, /Altro fotografo/);
+  assert.match(out, /Spazio tra le foto/);
+  assert.deepEqual(styles.list.map((style) => style.id), ["mio", "altro"]);
+  await assert.rejects(() => dispatchAgent(host, "import_style_profile", { path: "D:\stili\rotto.filex-stile.json" }), /non è uno Stile/);
+  await assert.rejects(() => dispatchAgent(host, "import_style_profile", { path: "D:\stili\manca.filex-stile.json" }), /Non riesco a leggere/);
+  assert.deepEqual(styles.list.map((style) => style.id), ["mio", "altro"]);
 });

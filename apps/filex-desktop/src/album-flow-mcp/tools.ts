@@ -54,6 +54,10 @@ export const TOOL_DEFINITIONS = {
   set_style: { description: "Margine, spazio tra le foto e foto intere/riempi su uno spread (from), un intervallo (from-to) o tutto l'album (senza from/to/page: vale anche per le pagine nuove). Non tocca spread finiti o bloccati.", inputSchema: { from: z.number().int().min(1).optional(), to: z.number().int().min(1).optional(), page: pageName.optional(), fill: z.boolean().optional().describe("true = riempi la cella ritagliando, false = foto intere"), marginCm: z.number().min(0).max(10).optional(), gapCm: z.number().min(0).max(3).optional() } },
   render_spreads: { description: "Anteprima JPEG degli spread disegnati da Album Flow (fino a 8 per immagine), per controllarsi.", inputSchema: { from: z.number().int().min(1), count: z.number().int().min(1).max(8).optional() } },
   check_album: { description: "Problemi dell'album: foto ripetute o non usate, simili nello stesso spread, risoluzione, capitoli fuori ordine.", inputSchema: {} },
+  style_profile: { description: "Lo Stile del fotografo usato dal progetto (numeri, fogli fissi, regole) e gli Stili disponibili.", inputSchema: {} },
+  use_style_profile: { description: "Il progetto aperto usa lo Stile indicato (id da style_profile).", inputSchema: { id: z.string().min(1) } },
+  style_rule: { description: "Insegna allo Stile in uso una regola detta dal fotografo (add) o ne toglie una (remove: id); restituisce le regole.", inputSchema: { add: z.string().min(1).max(1000).optional(), remove: z.string().min(1).optional() } },
+  import_style_profile: { description: "Importa uno Stile da un file .filex-stile.json; replace:true sostituisce quello con lo stesso id.", inputSchema: { path: z.string().min(1), replace: z.boolean().optional() } },
 } as const;
 
 export type ToolName = keyof typeof TOOL_DEFINITIONS;

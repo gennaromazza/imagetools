@@ -90,6 +90,8 @@ export function useAgentBridge(options: AgentBridgeOptions): (agent: WorkspaceAg
         const project = workspace.current && workspace.current.projectId === id ? workspace.current.current() : all().find((entry) => entry.projectId === id) ?? null;
         return activeStyle(project, loadStyles());
       },
+      styles: () => ensurePersonalStyle(loadStyles()),
+      saveStyles,
       scanFolder: async (path) => {
         const scan = await scanDroppedPaths([path]);
         return enrichCandidates(scan.candidates, null);

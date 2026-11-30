@@ -15,6 +15,7 @@ import { setPageLayout, setPagesStyle, type PageName, type PagesStyle } from "./
 import { AgentError, applyAlbumPlan, moveSpread, removeSpreads, setSpread, swapPhoto, type PlanSpread } from "./plan";
 import { refOf, resolveRefs } from "./refs";
 import { styleGuideText } from "../style/guide";
+import { importStyleProfile, styleProfile, styleRule, useStyleProfile } from "./style-commands";
 import type { AlbumStyle } from "../style/types";
 
 /** Disegno di provini e anteprime (JPEG in base64), fatto dal renderer con canvas. */
@@ -37,6 +38,10 @@ export interface AgentHost {
   images: AgentImaging;
   /** Lo Stile del progetto aperto (o quello personale del fotografo); fallback = il progetto ne indica uno che qui non c'è. */
   style(): { style: AlbumStyle; fallback: boolean };
+  /** Archivio degli Stili del fotografo (con almeno lo Stile personale). */
+  styles(): AlbumStyle[];
+  /** Salva l'archivio; false se non si può (spazio pieno o bloccato). */
+  saveStyles(list: readonly AlbumStyle[]): boolean;
   /** Foto di una cartella (con sottocartelle), già completate con misure e ora di scatto. Solo lettura. */
   scanFolder(path: string): Promise<ImportCandidate[]>;
   readProjectFile(path: string): Promise<string | null>;
@@ -289,6 +294,14 @@ Stile: ${style.name}${missing}`);
       return text(checkAlbum(requireActive(host), host.analysis()));
     case "get_style_notes":
       return text(styleGuideText(host.style().style));
+    case "style_profile":
+      return text(styleProfile(host));
+    case "use_style_profile":
+      return text(useStyleProfile(host, asString(args.id, "l'id dello Stile")));
+    case "style_rule":
+      return text(styleRule(host, typeof args.add === "string" ? args.add.trim() : "", typeof args.remove === "string" ? args.remove.trim() : ""));
+    case "import_style_profile":
+      return text(await importStyleProfile(host, asString(args.path, "il percorso del file"), args.replace === true));
     default:
       throw new AgentError(`Comando sconosciuto: ${tool}.`);
   }

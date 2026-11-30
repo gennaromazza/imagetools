@@ -28,4 +28,5 @@ export const STYLE_GUIDE = `# Impaginare un album con Album Flow
 - Le foto si indicano con il nome del file senza estensione. Gli spread si numerano da 1.
 - build_album aggiunge in coda; replace:true rifà tutto (Album Flow salva prima una copia).
 - Il fotografo vede ogni modifica in diretta e può annullarla con Ctrl+Z.
+- Quando il fotografo ti dice una preferenza che vale anche per i prossimi album («ricorda che…»), salvala con style_rule.
 `;
