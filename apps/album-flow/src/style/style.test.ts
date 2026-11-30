@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { sanitizeStyle } from "./sanitize";
+import { BASE_STYLE } from "./base";
 import { STYLE_STORAGE_KEY, exportStyleText, importStyleText, loadStyles, removeStyle, saveStyles, styleOfProject, upsertStyle } from "./store";
 import { makeProject } from "../model/fixtures";
 import { parseAlbumProject, serializeAlbumProject } from "../model/portability";
@@ -168,4 +170,55 @@ test("progetto: lo Stile scelto resta nel file del progetto", () => {
 test("progetto: uno styleId che non è testo rende il file non valido", () => {
   const text = serializeAlbumProject(makeProject(2)).replace('"schemaVersion"', '"styleId": 42, "schemaVersion"');
   assert.throws(() => parseAlbumProject(text), /styleId/);
+});
+
+// ---------------------------------------------------------------------------
+// Stile di base e Stile di Gennaro
+// ---------------------------------------------------------------------------
+
+const GENNARO_FILE = new URL("../../../../tools/album-ai/stile/gennaro.filex-stile.json", import.meta.url);
+const gennaroText = () => readFileSync(GENNARO_FILE, "utf8");
+
+function assertCoherent(style: AlbumStyle, label: string) {
+  const chapterIds = new Set(style.chapters.map((chapter) => chapter.id));
+  const roles = new Set(style.vocabulary.roles.map((term) => term.code));
+  const moments = new Set(style.vocabulary.moments.map((term) => term.code));
+  for (const chapter of style.chapters) for (const moment of chapter.moments) assert.ok(moments.has(moment), `${label}: momento ${moment} non nel vocabolario`);
+  for (const sheet of style.fixedSheets) {
+    assert.ok(chapterIds.has(sheet.chapter), `${label}: ${sheet.title}`);
+    for (const side of [sheet.left, sheet.right, sheet.group]) for (const role of side?.roles ?? []) assert.ok(roles.has(role), `${label}: ruolo «${role}» di «${sheet.title}» non nel vocabolario`);
+    if ("before" in sheet.anchor) assert.ok(roles.has(sheet.anchor.before), `${label}: ancora ${sheet.anchor.before}`);
+    if ("after" in sheet.anchor) assert.ok(roles.has(sheet.anchor.after), `${label}: ancora ${sheet.anchor.after}`);
+  }
+}
+
+test("stili inclusi: lo Stile di base è valido e coerente", () => {
+  const result = sanitizeStyle(JSON.parse(JSON.stringify(BASE_STYLE)));
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(result.style, BASE_STYLE);
+  assertCoherent(BASE_STYLE, "base");
+  assert.equal(BASE_STYLE.rules.every((rule) => rule.source === "base"), true);
+});
+
+test("stili inclusi: lo Stile di Gennaro è valido, coerente e con i fogli fissi della chiesa", () => {
+  const result = sanitizeStyle(JSON.parse(gennaroText()));
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  assert.deepEqual(result.warnings, []);
+  const style = result.style;
+  assertCoherent(style, "gennaro");
+  const firme = style.fixedSheets.find((sheet) => sheet.left?.roles.includes("firme"));
+  assert.ok(firme, "foglio delle firme");
+  assert.deepEqual(firme?.right?.roles, ["gruppo-posa", "con-parenti"]);
+  assert.ok(style.fixedSheets.some((sheet) => sheet.chapter === "chiesa" && sheet.right?.roles.includes("chiesa-intera")));
+  assert.equal(style.fixedSheets.filter((sheet) => sheet.chapter === "chiesa").length, 6);
+  assert.equal(style.pages.singlePhoto, "fill");
+  assert.equal(style.pages.gapCm, 0.2);
+  assert.deepEqual(style.chapters.map((chapter) => chapter.title), ["Apertura", "Casa sposo", "Casa sposa", "Chiesa", "Esterni", "Ristorante"]);
+});
+
+test("stili inclusi: nel file di Gennaro nessun nome di cliente", () => {
+  assert.doesNotMatch(gennaroText(), /Gaetano|Adelaide|Nicola|Carla|Giusy|E:\\/);
 });

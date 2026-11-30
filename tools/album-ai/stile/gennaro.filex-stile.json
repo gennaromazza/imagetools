@@ -1,0 +1,640 @@
+{
+  "format": "filex-album-style",
+  "version": 1,
+  "id": "gennaro-matrimonio",
+  "name": "Gennaro — Matrimonio",
+  "event": "matrimonio",
+  "updatedAt": "2026-11-30T00:00:00.000Z",
+  "sheet": {
+    "widthCm": 40,
+    "heightCm": 30
+  },
+  "size": {
+    "spreads": {
+      "min": 48,
+      "target": 50,
+      "max": 55
+    },
+    "photosPerSpread": {
+      "min": 4.3,
+      "target": 4.6,
+      "max": 5.2
+    },
+    "selectionShare": {
+      "min": 0.4,
+      "target": 0.45,
+      "max": 0.48
+    }
+  },
+  "rhythm": {
+    "photosPerSpread": [
+      5,
+      6,
+      2,
+      4,
+      7,
+      3,
+      5,
+      2,
+      6,
+      8
+    ],
+    "lightMaxPhotos": 2,
+    "lightInARow": 1
+  },
+  "chapters": [
+    {
+      "id": "apertura",
+      "title": "Apertura",
+      "moments": [],
+      "spreads": {
+        "min": 1,
+        "max": 1
+      },
+      "note": "pagina sinistra con il testo (nomi e data), a destra una foto orizzontale forte presa dalla fine della giornata"
+    },
+    {
+      "id": "casa-sposo",
+      "title": "Casa sposo",
+      "moments": [
+        "PSO"
+      ],
+      "spreads": {
+        "min": 8,
+        "max": 9
+      },
+      "photosPerSpread": 4
+    },
+    {
+      "id": "casa-sposa",
+      "title": "Casa sposa",
+      "moments": [
+        "PSA",
+        "USC"
+      ],
+      "spreads": {
+        "min": 14,
+        "max": 16
+      },
+      "photosPerSpread": 4.3,
+      "note": "compresa l'uscita della sposa da casa"
+    },
+    {
+      "id": "chiesa",
+      "title": "Chiesa",
+      "moments": [
+        "CER",
+        "USC"
+      ],
+      "spreads": {
+        "min": 10,
+        "max": 11
+      },
+      "photosPerSpread": 6,
+      "note": "compresi l'uscita dalla chiesa e il rinfresco sul sagrato"
+    },
+    {
+      "id": "esterni",
+      "title": "Esterni",
+      "moments": [
+        "COP"
+      ],
+      "spreads": {
+        "min": 11,
+        "max": 12
+      },
+      "photosPerSpread": 3,
+      "sceneFactor": 1.5,
+      "note": "2-3 foto grandi per foglio; le foto dei soli sposi sono poche e preziose"
+    },
+    {
+      "id": "ristorante",
+      "title": "Ristorante",
+      "moments": [
+        "RIC"
+      ],
+      "spreads": {
+        "min": 8,
+        "max": 9
+      },
+      "photosPerSpread": 7,
+      "sceneFactor": 2.5,
+      "note": "la festa e i balli sono il momento più bello: fogli da 9-12 foto"
+    }
+  ],
+  "scenes": {
+    "pauseSeconds": 120,
+    "basePhotos": 5,
+    "photosPerMinute": 0.9,
+    "maxGrowth": 0.5
+  },
+  "similar": {
+    "neverApart": true,
+    "coupleVariants": 2
+  },
+  "pages": {
+    "singlePhoto": "fill",
+    "multiPhoto": "fit",
+    "fullSheetShare": {
+      "min": 0.08,
+      "max": 0.2
+    },
+    "fullSheetPhotos": {
+      "min": 2,
+      "max": 12
+    },
+    "marginCm": 0,
+    "gapCm": 0.2,
+    "maxSingleVertical": 2,
+    "mono": "delivered-only",
+    "preferredShapes": [
+      "R(o,o)",
+      "R(C(o,o),C(o,o))",
+      "R(C(o,o),o)",
+      "R(o,C(o,o))",
+      "C(R(o,o),R(o,o))"
+    ]
+  },
+  "scoring": {
+    "minStrength": 3,
+    "roleBonus": {
+      "ballo": 0.6,
+      "festa": 0.6,
+      "invitati": -0.7,
+      "spontanea": 0.5,
+      "con-parenti": 0.5,
+      "bouquet-suocera": 0.5
+    }
+  },
+  "fixedSheets": [
+    {
+      "id": "casa-sposo-dettagli",
+      "title": "Dettagli e ritratto dello sposo",
+      "chapter": "casa-sposo",
+      "anchor": {
+        "at": "start"
+      },
+      "left": {
+        "roles": [
+          "dettaglio"
+        ],
+        "min": 2,
+        "max": 6,
+        "varyKinds": true
+      },
+      "right": {
+        "roles": [
+          "vestizione"
+        ],
+        "max": 2,
+        "kinds": [
+          "R",
+          "MB"
+        ]
+      }
+    },
+    {
+      "id": "casa-sposa-dettagli",
+      "title": "Dettagli e ritratto della sposa",
+      "chapter": "casa-sposa",
+      "anchor": {
+        "at": "start"
+      },
+      "left": {
+        "roles": [
+          "dettaglio"
+        ],
+        "min": 2,
+        "max": 6,
+        "varyKinds": true
+      },
+      "right": {
+        "roles": [
+          "vestizione"
+        ],
+        "max": 2,
+        "kinds": [
+          "R",
+          "MB"
+        ]
+      }
+    },
+    {
+      "id": "chiesa-dettagli",
+      "title": "Dettagli della chiesa e grandangolo dal fondo",
+      "chapter": "chiesa",
+      "anchor": {
+        "after": "ingresso"
+      },
+      "left": {
+        "roles": [
+          "dettaglio-chiesa"
+        ],
+        "max": 5,
+        "varyKinds": true
+      },
+      "right": {
+        "roles": [
+          "chiesa-intera"
+        ],
+        "max": 1,
+        "orientation": "o"
+      }
+    },
+    {
+      "id": "chiesa-banchi",
+      "title": "Invitati e parenti nei banchi, sposi seduti",
+      "chapter": "chiesa",
+      "anchor": {
+        "before": "firme"
+      },
+      "group": {
+        "roles": [
+          "invitati",
+          "parenti",
+          "rito"
+        ],
+        "min": 4,
+        "max": 11,
+        "words": [
+          "sedut",
+          "si guardano",
+          "ridono",
+          "ride",
+          "inginocch",
+          "sorrid"
+        ]
+      }
+    },
+    {
+      "id": "chiesa-firme",
+      "title": "Firme e gruppi all'altare",
+      "chapter": "chiesa",
+      "anchor": {
+        "after": "rito"
+      },
+      "left": {
+        "roles": [
+          "firme"
+        ],
+        "max": 6
+      },
+      "right": {
+        "roles": [
+          "gruppo-posa",
+          "con-parenti"
+        ],
+        "kinds": [
+          "G"
+        ],
+        "max": 4
+      }
+    },
+    {
+      "id": "chiesa-altare",
+      "title": "Sposi all'altare e uscita lungo la navata",
+      "chapter": "chiesa",
+      "anchor": {
+        "after": "firme"
+      },
+      "group": {
+        "roles": [
+          "gruppi-altare"
+        ],
+        "max": 6
+      }
+    },
+    {
+      "id": "chiesa-uscita",
+      "title": "Uscita degli sposi (davanti e dietro)",
+      "chapter": "chiesa",
+      "anchor": {
+        "after": "gruppi-altare"
+      },
+      "group": {
+        "roles": [
+          "uscita-chiesa"
+        ],
+        "max": 7
+      }
+    },
+    {
+      "id": "chiesa-rinfresco",
+      "title": "Rinfresco e gruppone",
+      "chapter": "chiesa",
+      "anchor": {
+        "at": "end"
+      },
+      "left": {
+        "roles": [
+          "rinfresco"
+        ],
+        "max": 4
+      },
+      "right": {
+        "roles": [
+          "gruppo-posa"
+        ],
+        "max": 1,
+        "orientation": "o"
+      }
+    },
+    {
+      "id": "ristorante-arrivo",
+      "title": "Dettagli della sala e arrivo degli sposi",
+      "chapter": "ristorante",
+      "anchor": {
+        "at": "start"
+      },
+      "left": {
+        "roles": [
+          "dettaglio"
+        ],
+        "max": 8,
+        "varyKinds": true
+      },
+      "right": {
+        "roles": [
+          "ricevimento",
+          "brindisi"
+        ],
+        "max": 2
+      }
+    },
+    {
+      "id": "ristorante-torta",
+      "title": "Taglio della torta (solo gli sposi)",
+      "chapter": "ristorante",
+      "anchor": {
+        "at": "end"
+      },
+      "group": {
+        "roles": [
+          "torta"
+        ],
+        "max": 7
+      }
+    },
+    {
+      "id": "ristorante-famiglia",
+      "title": "Brindisi con i genitori, testimoni e regali",
+      "chapter": "ristorante",
+      "anchor": {
+        "at": "end"
+      },
+      "left": {
+        "roles": [
+          "brindisi"
+        ],
+        "max": 4,
+        "words": [
+          "brind"
+        ]
+      },
+      "right": {
+        "roles": [
+          "con-parenti",
+          "parenti"
+        ],
+        "max": 6
+      }
+    }
+  ],
+  "vocabulary": {
+    "moments": [
+      {
+        "code": "PSO",
+        "label": "preparazione sposo"
+      },
+      {
+        "code": "PSA",
+        "label": "preparazione sposa"
+      },
+      {
+        "code": "USC",
+        "label": "uscita (di casa o dalla chiesa)"
+      },
+      {
+        "code": "CER",
+        "label": "cerimonia"
+      },
+      {
+        "code": "COP",
+        "label": "ritratti di coppia"
+      },
+      {
+        "code": "RIC",
+        "label": "ricevimento"
+      },
+      {
+        "code": "DET",
+        "label": "dettagli"
+      },
+      {
+        "code": "ALT",
+        "label": "altro"
+      }
+    ],
+    "kinds": [
+      {
+        "code": "D",
+        "label": "dettaglio"
+      },
+      {
+        "code": "R",
+        "label": "ritratto"
+      },
+      {
+        "code": "MB",
+        "label": "mezzo busto"
+      },
+      {
+        "code": "FI",
+        "label": "figura intera"
+      },
+      {
+        "code": "G",
+        "label": "gruppo"
+      },
+      {
+        "code": "A",
+        "label": "ambiente"
+      }
+    ],
+    "roles": [
+      {
+        "code": "dettaglio",
+        "label": "dettaglio (oggetti, non indossati)"
+      },
+      {
+        "code": "vestizione",
+        "label": "si prepara o si veste"
+      },
+      {
+        "code": "ritratto",
+        "label": "ritratto"
+      },
+      {
+        "code": "con-parenti",
+        "label": "sposi con genitori, fratelli, testimoni"
+      },
+      {
+        "code": "parenti",
+        "label": "parenti senza gli sposi"
+      },
+      {
+        "code": "gruppo-posa",
+        "label": "gruppo in posa"
+      },
+      {
+        "code": "spontanea",
+        "label": "foto spontanea"
+      },
+      {
+        "code": "invitati",
+        "label": "invitati"
+      },
+      {
+        "code": "bouquet-suocera",
+        "label": "la suocera consegna il bouquet"
+      },
+      {
+        "code": "ingresso",
+        "label": "ingresso in chiesa"
+      },
+      {
+        "code": "rito",
+        "label": "rito"
+      },
+      {
+        "code": "dettaglio-chiesa",
+        "label": "dettaglio della chiesa"
+      },
+      {
+        "code": "chiesa-intera",
+        "label": "chiesa intera dal fondo"
+      },
+      {
+        "code": "firme",
+        "label": "firme"
+      },
+      {
+        "code": "gruppi-altare",
+        "label": "sposi all'altare dopo le firme"
+      },
+      {
+        "code": "uscita-chiesa",
+        "label": "uscita dalla chiesa"
+      },
+      {
+        "code": "rinfresco",
+        "label": "rinfresco sul sagrato"
+      },
+      {
+        "code": "coppia",
+        "label": "ritratti della coppia"
+      },
+      {
+        "code": "ricevimento",
+        "label": "arrivo al ricevimento"
+      },
+      {
+        "code": "ballo",
+        "label": "ballo"
+      },
+      {
+        "code": "torta",
+        "label": "torta"
+      },
+      {
+        "code": "brindisi",
+        "label": "brindisi"
+      },
+      {
+        "code": "festa",
+        "label": "festa"
+      }
+    ]
+  },
+  "rules": [
+    {
+      "id": "doppie-divise",
+      "text": "Fogli sempre divisi in due pagine: la piega non deve trafiggere le foto. Il foglio intero solo con più foto e senza volti sulla piega.",
+      "source": "told",
+      "date": "2026-11-27"
+    },
+    {
+      "id": "poco-bianco",
+      "text": "Poco bianco sul foglio. Il bianco non è uguale ovunque: margine 0 di base, più bianco solo dove serve.",
+      "source": "told",
+      "date": "2026-11-27"
+    },
+    {
+      "id": "formato",
+      "text": "Non cambiare il formato delle foto se non serve: «riempi» sulla foto sola in pagina, foto intere quando sono più di una.",
+      "source": "told",
+      "date": "2026-11-27"
+    },
+    {
+      "id": "chi-grande",
+      "text": "Le celle grandi prima agli sposi, soprattutto nelle foto spontanee. Conta il soggetto, non la presenza: lo sposo di spalle o sfocato non vale.",
+      "source": "told",
+      "date": "2026-11-27"
+    },
+    {
+      "id": "parenti",
+      "text": "Parenti e invitati un po' più grandi sì, giganti mai; le foto dello sposo o della sposa da soli mai più piccole di quelle dei parenti.",
+      "source": "told",
+      "date": "2026-11-27"
+    },
+    {
+      "id": "spontanee",
+      "text": "Le foto spontanee hanno la priorità.",
+      "source": "told",
+      "date": "2026-11-27"
+    },
+    {
+      "id": "fogli-fissi",
+      "text": "I fogli fissi (casa, chiesa, ristorante) si impaginano sempre allo stesso modo: prima di consegnare spuntali uno per uno.",
+      "source": "told",
+      "date": "2026-11-27"
+    },
+    {
+      "id": "con-parenti",
+      "text": "Le foto degli sposi con genitori, fratelli e testimoni non si tralasciano.",
+      "source": "told",
+      "date": "2026-11-05"
+    },
+    {
+      "id": "dettagli",
+      "text": "I dettagli indossati (sciabola in mano, mani sul cordone) sono vestizione o ritratto, non dettaglio. Nel rito niente dettagli di mani e piedi.",
+      "source": "told",
+      "date": "2026-11-05"
+    },
+    {
+      "id": "bianco-nero",
+      "text": "Il bianco e nero lo decide Gennaro: restano solo le foto che consegna già in B/N, grandi, su pagine intere.",
+      "source": "told",
+      "date": "2026-11-05"
+    },
+    {
+      "id": "apertura",
+      "text": "Apertura: testi solo nella prima doppia; i versi delle canzoni li sceglie Gennaro.",
+      "source": "told",
+      "date": "2026-11-05"
+    },
+    {
+      "id": "festa",
+      "text": "Feste: una sola pagina di dettagli della sala, ricca, e di fronte l'ingresso; l'ingresso in sala nello stesso foglio dei primi balli; priorità ai balli più belli; del brindisi lo scatto con i sorrisi più belli; ogni foto parla dei festeggiati o della famiglia.",
+      "source": "told",
+      "date": "2026-11-26"
+    },
+    {
+      "id": "misure-28-11",
+      "text": "Nell'album finale: 49 doppie, 4,6 foto per doppia, 6 fogli interi (12%), «riempi» su 32 delle 33 pagine con una foto sola, margine 0 e spazio 0,2 cm.",
+      "source": "measured",
+      "from": "album finale corretto, 2026-11-28 (40×30, 49 doppie)",
+      "date": "2026-11-30"
+    }
+  ]
+}
