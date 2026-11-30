@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { sanitizeStyle } from "../style/sanitize";
 import type { AlbumStyle } from "../style/types";
-import { refAt, weddingProject } from "./fixtures";
+import { refAt, weddingProject, weddingTime } from "./fixtures";
 import { relationOf, storyPhotos } from "./photos";
 import { allocateSpreads, capScenes, fitRhythm, scenesOf } from "./budget";
 import { fixedSheetsFor, slotMatches } from "./fixed";
@@ -150,7 +150,7 @@ test("fogli fissi: chiesa, firme a sinistra e gruppi a destra dopo il rito; i de
   const refs = byRef(photos);
   const firme = result.spreads.find((entry) => entry.sheetId === "chiesa-firme")!;
   assert.ok(firme.left!.every((ref) => refs.get(ref)!.role === "firme"));
-  assert.ok(firme.right!.every((ref) => refs.get(ref)!.kind === "G"));
+  assert.ok(firme.right!.every((ref) => ["gruppi-altare", "gruppo-posa"].includes(refs.get(ref)!.role)));
   const lastRite = Math.max(...photos.filter((entry) => entry.role === "rito").map((entry) => entry.time));
   assert.ok(firme.time > lastRite);
   assert.ok(photos.filter((entry) => entry.role === "dettaglio-chiesa").every((entry) => result.excluded.has(entry.assetId)));
@@ -337,4 +337,22 @@ test("applicare: con replace restano gli spread protetti", () => {
   }) }, true);
   assert.ok(again.spreads.some((spread) => spread.id === kept.id), "lo spread finito resta");
   assertProjectInvariants(again, "replace");
+});
+
+test("taratura: un momento ambiguo tra due capitoli resta in quello già cominciato", () => {
+  const project = weddingProject();
+  const style = gennaro();
+  // L'uscita di casa 3 minuti prima della cerimonia: è ancora casa della sposa.
+  project.assets = project.assets.map((asset) => (asset.agentNote?.moment === "USC" && asset.captureTimeMs! < weddingTime("12:10") ? { ...asset, captureTimeMs: weddingTime("12:27") } : asset));
+  const { photos } = storyPhotos(project, style);
+  const early = photos.filter((entry) => entry.moment === "USC" && entry.time < weddingTime("12:30"));
+  assert.ok(early.length > 0 && early.every((entry) => entry.chapterId === "casa-sposa"));
+});
+
+test("taratura: con lo stesso parente al più 2 foto per scena, non per capitolo", () => {
+  const morning = [0, 1, 2].map((n) => photo({ time: n * 10_000, mandatory: true, relation: "madre", score: 4 }));
+  const evening = [0, 1, 2].map((n) => photo({ time: 60 * MIN + n * 10_000, mandatory: true, relation: "madre", score: 4 }));
+  const scene = new Map([...morning.map((entry) => [entry.assetId, 0] as const), ...evening.map((entry) => [entry.assetId, 1] as const)]);
+  const chosen = selectUnits([...morning, ...evening], 10, () => undefined, new Set(), (id) => scene.get(id) ?? 0);
+  assert.equal(chosen.length, 4);
 });

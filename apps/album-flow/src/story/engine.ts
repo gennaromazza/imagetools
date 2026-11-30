@@ -2,7 +2,7 @@ import { AgentError } from "../agent/guards";
 import type { Project } from "../model/project";
 import { analyzeLibrary, type LibraryAnalysis } from "../model/similar";
 import type { AlbumStyle, StyleChapter } from "../style/types";
-import { allocateSpreads, capScenes, fitRhythm } from "./budget";
+import { allocateSpreads, capScenes, fitRhythm, scenesOf } from "./budget";
 import { fillFor, fixedSheetsFor } from "./fixed";
 import { cutSpreads, pagesFor, selectUnits } from "./paginate";
 import { storyPhotos } from "./photos";
@@ -128,7 +128,8 @@ export function proposeAlbum(project: Project, style: AlbumStyle, analysis?: Lib
     }
     step += count;
     const taken = new Set([...result.used].map(similarOf).filter((group): group is string => Boolean(group)));
-    const chosen = selectUnits(candidates, sizes.reduce((sum, n) => sum + n, 0), similarOf, taken);
+    const sceneIndex = new Map(scenesOf(all, style.scenes.pauseSeconds).flatMap((scene, index) => scene.map((photo) => [photo.assetId, index] as const)));
+    const chosen = selectUnits(candidates, sizes.reduce((sum, n) => sum + n, 0), similarOf, taken, (id) => sceneIndex.get(id) ?? 0);
     const fixedTimes = [...result.spreads, ...result.groups].map((entry) => entry.time);
     for (const group of cutSpreads(chosen, sizes, fixedTimes)) {
       const pages = pagesFor(project, style, group, fullStats);

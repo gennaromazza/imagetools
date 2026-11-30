@@ -42,7 +42,16 @@ function assignChapters(photos: StoryPhoto[], style: AlbumStyle): void {
   for (const photo of photos) {
     if (photo.chapterId) continue;
     const listed = byMoment.get(photo.moment);
-    const candidates = listed?.length ? listed : chapters.map((chapter) => chapter.id);
+    if (listed?.length) {
+      // Momento di più capitoli (uscita, rinfresco): il capitolo che lo contiene, altrimenti l'ultimo già cominciato
+      // (l'uscita di casa poco prima della chiesa è ancora casa della sposa).
+      const inside = listed.find((id) => distance(id, photo.time) === 0);
+      const started = listed.filter((id) => (windows.get(id)?.from ?? Infinity) <= photo.time);
+      photo.chapterId = inside ?? started[started.length - 1] ?? listed[0];
+      continue;
+    }
+    // Momento senza capitolo (dettagli, altro): il capitolo più vicino nel tempo.
+    const candidates = chapters.map((chapter) => chapter.id);
     if (candidates.length === 0) continue;
     photo.chapterId = candidates.reduce((best, id) => (distance(id, photo.time) < distance(best, photo.time) ? id : best), candidates[0]);
   }

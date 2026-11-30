@@ -164,7 +164,8 @@
       "invitati": -0.7,
       "spontanea": 0.5,
       "con-parenti": 0.5,
-      "bouquet-suocera": 0.5
+      "bouquet-suocera": 0.5,
+      "parenti": -0.7
     }
   },
   "fixedSheets": [
@@ -285,11 +286,8 @@
       },
       "right": {
         "roles": [
-          "gruppo-posa",
-          "con-parenti"
-        ],
-        "kinds": [
-          "G"
+          "gruppi-altare",
+          "gruppo-posa"
         ],
         "max": 4
       }
@@ -333,13 +331,24 @@
         "roles": [
           "rinfresco"
         ],
-        "max": 4
+        "max": 4,
+        "kinds": [
+          "MB",
+          "FI",
+          "A",
+          "D",
+          "R"
+        ]
       },
       "right": {
         "roles": [
+          "rinfresco",
           "gruppo-posa"
         ],
         "max": 1,
+        "kinds": [
+          "G"
+        ],
         "orientation": "o"
       }
     },
@@ -636,6 +645,13 @@
     {
       "id": "misure-28-11",
       "text": "Nell'album finale: 49 doppie, 4,6 foto per doppia, 6 fogli interi (12%), «riempi» su 32 delle 33 pagine con una foto sola, margine 0 e spazio 0,2 cm.",
+      "source": "measured",
+      "from": "album finale corretto, 2026-11-28 (40×30, 49 doppie)",
+      "date": "2026-11-30"
+    },
+    {
+      "id": "misure-ruoli-28-11",
+      "text": "Nell'album finale: tenute 40 delle 65 foto degli sposi con i parenti, nessuna foto di soli invitati, una sola di soli parenti; i gruppi all'altare sono quelli accanto alle firme.",
       "source": "measured",
       "from": "album finale corretto, 2026-11-28 (40×30, 49 doppie)",
       "date": "2026-11-30"

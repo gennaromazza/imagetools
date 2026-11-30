@@ -14,10 +14,10 @@ const MAX_SAME_RELATION = 2;
 const NOT_HEROES = new Set(["parenti", "invitati"]);
 
 /**
- * Le foto del capitolo da raccontare: prima le obbligatorie (al più 2 per parente), poi per punteggio; una sola per
+ * Le foto del capitolo da raccontare: prima le obbligatorie (al più 2 per parente in ogni scena), poi per punteggio; una sola per
  * gruppo di simili (le obbligatorie si confrontano solo con i fogli fissi, `taken`). Restituite in ordine di tempo.
  */
-export function selectUnits(candidates: readonly StoryPhoto[], count: number, similarOf: (assetId: string) => string | undefined, taken: ReadonlySet<string>): StoryPhoto[] {
+export function selectUnits(candidates: readonly StoryPhoto[], count: number, similarOf: (assetId: string) => string | undefined, taken: ReadonlySet<string>, sceneOf: (assetId: string) => number = () => 0): StoryPhoto[] {
   const ordered = [...candidates].sort((a, b) => Number(b.mandatory) - Number(a.mandatory) || b.score - a.score || a.time - b.time);
   const chosen: StoryPhoto[] = [];
   const groups = new Set<string>();
@@ -27,9 +27,10 @@ export function selectUnits(candidates: readonly StoryPhoto[], count: number, si
     const group = similarOf(photo.assetId);
     if (group && (taken.has(group) || (!photo.mandatory && groups.has(group)))) continue;
     if (photo.mandatory) {
-      const seen = relations.get(photo.relation) ?? 0;
+      const key = `${sceneOf(photo.assetId)}|${photo.relation}`;
+      const seen = relations.get(key) ?? 0;
       if (seen >= MAX_SAME_RELATION) continue;
-      relations.set(photo.relation, seen + 1);
+      relations.set(key, seen + 1);
     }
     chosen.push(photo);
     if (group) groups.add(group);

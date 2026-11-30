@@ -212,7 +212,7 @@ test("stili inclusi: lo Stile di Gennaro è valido, coerente e con i fogli fissi
   assertCoherent(style, "gennaro");
   const firme = style.fixedSheets.find((sheet) => sheet.left?.roles.includes("firme"));
   assert.ok(firme, "foglio delle firme");
-  assert.deepEqual(firme?.right?.roles, ["gruppo-posa", "con-parenti"]);
+  assert.deepEqual(firme?.right?.roles, ["gruppi-altare", "gruppo-posa"]);
   assert.ok(style.fixedSheets.some((sheet) => sheet.chapter === "chiesa" && sheet.right?.roles.includes("chiesa-intera")));
   assert.equal(style.fixedSheets.filter((sheet) => sheet.chapter === "chiesa").length, 6);
   assert.equal(style.pages.singlePhoto, "fill");

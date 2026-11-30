@@ -19,6 +19,10 @@ non scrive mai nelle cartelle delle foto originali. Per usarlo con Claude Code: 
 | 5. Impaginazione e file | `python impagina.py <lavoro>` | script |
 | 6. Imparare dalle correzioni | `python leggi_album_app.py <lavoro> "<nome progetto>"`, poi `ALBUM_DATI=<lavoro> python confronta.py` | script + Claude |
 
+Motore del racconto dentro Album Flow (connettore AI, `propose_album`): per misurarlo su un album finito con le schede
+dell'AI, `npx tsx tools/album-ai/confronta-motore.ts "<album .filex-album.json>" tools/album-ai/stile/gennaro.filex-stile.json`
+(sola lettura; stampa foto in comune, pagine identiche, doppie per capitolo, fogli fissi).
+
 `<lavoro>` è una cartella in `lavori/` (per esempio `nicola-carla-2026-06-05`): contiene foto, dati e anteprime del
 cliente ed è esclusa da Git.
 
