@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sanitizeStyle } from "./sanitize";
+import { STYLE_STORAGE_KEY, exportStyleText, importStyleText, loadStyles, removeStyle, saveStyles, styleOfProject, upsertStyle } from "./store";
+import { makeProject } from "../model/fixtures";
+import { parseAlbumProject, serializeAlbumProject } from "../model/portability";
 import { STYLE_FORMAT, STYLE_VERSION, type AlbumStyle } from "./types";
 
 /** Uno Stile piccolo ma completo, valido. */
@@ -88,4 +91,81 @@ test("stile: campi sconosciuti ignorati, regole vuote tolte, valori mancanti pre
   assert.equal("segreto" in result.style, false);
   assert.deepEqual(result.style.rules.map((rule) => rule.id), ["b"]);
   assert.deepEqual(result.style.pages.preferredShapes, []);
+});
+
+// ---------------------------------------------------------------------------
+// Archivio degli Stili e Stile del progetto
+// ---------------------------------------------------------------------------
+
+class MemoryStorage {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null { return this.data.get(key) ?? null; }
+  setItem(key: string, value: string): void { this.data.set(key, value); }
+  removeItem(key: string): void { this.data.delete(key); }
+}
+const setStorage = (value: unknown) => { (globalThis as unknown as { localStorage: unknown }).localStorage = value; };
+
+test("archivio: salva e ricarica gli Stili", () => {
+  setStorage(new MemoryStorage());
+  const list = upsertStyle([], sampleStyle());
+  assert.equal(saveStyles(list), true);
+  assert.deepEqual(loadStyles(), list);
+  assert.deepEqual(removeStyle(list, "prova"), []);
+});
+
+test("archivio: senza localStorage o con archivio rovinato si lavora lo stesso", () => {
+  setStorage({ getItem: () => { throw new Error("bloccato"); }, setItem: () => { throw new Error("pieno"); } });
+  assert.deepEqual(loadStyles(), []);
+  assert.equal(saveStyles([sampleStyle()]), false);
+  const broken = new MemoryStorage();
+  broken.setItem(STYLE_STORAGE_KEY, "{non è json");
+  setStorage(broken);
+  assert.deepEqual(loadStyles(), []);
+  broken.setItem(STYLE_STORAGE_KEY, JSON.stringify([sampleStyle(), { format: "altro" }]));
+  assert.deepEqual(loadStyles().map((style) => style.id), ["prova"]);
+});
+
+test("archivio: lo Stile del progetto, con ripiego se manca", () => {
+  const fallback = sampleStyle({ id: "base", name: "Base" });
+  const mine = sampleStyle({ id: "mio", name: "Il mio stile" });
+  assert.deepEqual(styleOfProject(makeProject(1, { styleId: "mio" }), [mine], fallback), { style: mine, fallback: false });
+  assert.deepEqual(styleOfProject(makeProject(1, { styleId: "di-un-altro-pc" }), [mine], fallback), { style: fallback, fallback: true });
+  assert.deepEqual(styleOfProject(makeProject(1), [mine], fallback), { style: fallback, fallback: true });
+});
+
+test("archivio: importare uno Stile con lo stesso id non sovrascrive senza replace", () => {
+  const mine = sampleStyle({ id: "mio", name: "Il mio stile" });
+  const other = sampleStyle({ id: "mio", name: "Il mio stile", rules: [] });
+  const copy = importStyleText(exportStyleText(other), [mine]);
+  assert.ok(!("error" in copy));
+  if ("error" in copy) return;
+  assert.equal(copy.list.length, 2);
+  assert.notEqual(copy.style.id, "mio");
+  assert.equal(copy.style.name, "Il mio stile (copia)");
+  assert.deepEqual(copy.list[0], mine);
+  const replaced = importStyleText(exportStyleText(other), [mine], true);
+  assert.ok(!("error" in replaced));
+  if ("error" in replaced) return;
+  assert.deepEqual(replaced.list.map((style) => style.rules.length), [0]);
+  const same = importStyleText(exportStyleText(mine), [mine]);
+  assert.ok(!("error" in same) && same.list.length === 1, "lo stesso Stile reimportato non crea copie");
+});
+
+test("archivio: un file rovinato non entra nell'archivio", () => {
+  const mine = sampleStyle({ id: "mio" });
+  for (const text of ["", "{rotto", JSON.stringify({ format: "filex-album-project" })]) {
+    const result = importStyleText(text, [mine]);
+    assert.ok("error" in result, text);
+  }
+});
+
+test("progetto: lo Stile scelto resta nel file del progetto", () => {
+  const project = makeProject(2, { styleId: "mio" });
+  assert.equal(parseAlbumProject(serializeAlbumProject(project)).styleId, "mio");
+  assert.equal(parseAlbumProject(serializeAlbumProject(makeProject(2))).styleId, undefined);
+});
+
+test("progetto: uno styleId che non è testo rende il file non valido", () => {
+  const text = serializeAlbumProject(makeProject(2)).replace('"schemaVersion"', '"styleId": 42, "schemaVersion"');
+  assert.throws(() => parseAlbumProject(text), /styleId/);
 });

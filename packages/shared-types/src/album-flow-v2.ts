@@ -281,4 +281,6 @@ export interface AlbumProjectV2 {
   settings: AlbumProjectSettingsV2;
   /** Correzioni ai gruppi di foto simili; assente = nessuna correzione (i gruppi sono quelli calcolati). */
   similarity?: AlbumSimilarityOverrides;
+  /** Stile del fotografo usato dal connettore AI; assente = Stile di base. */
+  styleId?: string;
 }

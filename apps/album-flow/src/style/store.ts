@@ -1,0 +1,74 @@
+import type { Project } from "../model/project";
+import { sanitizeStyle } from "./sanitize";
+import type { AlbumStyle } from "./types";
+
+/** Archivio degli Stili del fotografo, nell'app come i modelli (`model/templates.ts`); il file `.filex-stile.json` è il backup. */
+export const STYLE_STORAGE_KEY = "filex.albumFlow.v2.styles";
+const MAX_STYLES = 50;
+
+function storage(): Storage | null {
+  try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
+}
+
+/** Mai eccezioni: archivio assente o rovinato = nessuno Stile (si usa quello di base). */
+export function loadStyles(): AlbumStyle[] {
+  try {
+    const raw = storage()?.getItem(STYLE_STORAGE_KEY);
+    if (!raw) return [];
+    const list = JSON.parse(raw) as unknown;
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((entry) => {
+      const result = sanitizeStyle(entry);
+      return result.ok ? [result.style] : [];
+    }).slice(0, MAX_STYLES);
+  } catch { return []; }
+}
+
+export function saveStyles(list: readonly AlbumStyle[]): boolean {
+  try {
+    const target = storage();
+    if (!target) return false;
+    target.setItem(STYLE_STORAGE_KEY, JSON.stringify(list.slice(0, MAX_STYLES)));
+    return true;
+  } catch { return false; }
+}
+
+/** Stesso id = sostituisce al suo posto; altrimenti in coda. */
+export function upsertStyle(list: readonly AlbumStyle[], style: AlbumStyle): AlbumStyle[] {
+  const index = list.findIndex((entry) => entry.id === style.id);
+  return index < 0 ? [...list, style] : list.map((entry, position) => (position === index ? style : entry));
+}
+
+export function removeStyle(list: readonly AlbumStyle[], id: string): AlbumStyle[] {
+  return list.filter((entry) => entry.id !== id);
+}
+
+/** Lo Stile del progetto; se manca (cancellato, o scelto su un altro PC) quello di ripiego, con `fallback: true`. */
+export function styleOfProject(project: Project, list: readonly AlbumStyle[], fallbackStyle: AlbumStyle): { style: AlbumStyle; fallback: boolean } {
+  const style = project.styleId ? list.find((entry) => entry.id === project.styleId) : undefined;
+  return style ? { style, fallback: false } : { style: fallbackStyle, fallback: true };
+}
+
+export function exportStyleText(style: AlbumStyle): string {
+  return `${JSON.stringify(style, null, 2)}\n`;
+}
+
+const sameContent = (a: AlbumStyle, b: AlbumStyle) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Importa uno Stile da file. Uno Stile con lo stesso id ma diverso diventa una copia, a meno di `replace`;
+ * lo stesso identico Stile non crea copie.
+ */
+export function importStyleText(text: string, list: readonly AlbumStyle[], replace = false): { list: AlbumStyle[]; style: AlbumStyle; warnings: string[] } | { error: string } {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return { error: "Il file non è uno Stile di Album Flow (non si riesce a leggere)." }; }
+  const result = sanitizeStyle(raw);
+  if (!result.ok) return { error: result.error };
+  const existing = list.find((entry) => entry.id === result.style.id);
+  if (!existing || replace) return { list: upsertStyle(list, result.style), style: result.style, warnings: result.warnings };
+  if (sameContent(existing, result.style)) return { list: [...list], style: existing, warnings: result.warnings };
+  let id = `${result.style.id}-copia`;
+  for (let n = 2; list.some((entry) => entry.id === id); n += 1) id = `${result.style.id}-copia-${n}`;
+  const copy = { ...result.style, id, name: `${result.style.name} (copia)` };
+  return { list: [...list, copy], style: copy, warnings: result.warnings };
+}

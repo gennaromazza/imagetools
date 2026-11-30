@@ -157,6 +157,7 @@ function validateProject(value: unknown): asserts value is AlbumProjectV2 {
   }
 
   if (p.coverAssetId !== undefined && (typeof p.coverAssetId !== "string" || !assetIds.has(p.coverAssetId))) fail("La copertina usa una foto che non esiste nella libreria.");
+  if (p.styleId !== undefined) text(p.styleId, "styleId");
 
   if (p.similarity !== undefined) {
     const similarity = record(p.similarity, "similarity");
