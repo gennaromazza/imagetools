@@ -62,6 +62,16 @@ function orders(assets: readonly AlbumAssetV2[], heroId: string | undefined): Al
  * Con una protagonista vince tra le disposizioni in cui spicca di più (almeno il doppio delle altre, se si può).
  */
 export function fittedArea(project: Project, assets: readonly AlbumAssetV2[], rect: Rect, heroId?: string): AlbumArea {
+  const { style, items, picked } = pickFitted(project, assets, rect, heroId);
+  return normalizeArea({ ...createArea(style), items: picked.order.map((asset) => items.get(asset.id)!), layout: picked.tree, seed: 0 });
+}
+
+/** Quota della pagina coperta dalle foto (0-1) con la disposizione che `fittedArea` sceglierebbe, a foto intere. */
+export function bestCoverage(project: Project, assets: readonly AlbumAssetV2[], rect: Rect, heroId?: string): number {
+  return pickFitted(project, assets, rect, heroId).picked.coverage;
+}
+
+function pickFitted(project: Project, assets: readonly AlbumAssetV2[], rect: Rect, heroId?: string) {
   const style = { ...project.settings.defaultStyle, mode: "fit" as const };
   const gapMm = style.gapCm * 10;
   const items = new Map(assets.map((asset) => [asset.id, createItem(asset.id)]));
@@ -97,8 +107,7 @@ export function fittedArea(project: Project, assets: readonly AlbumAssetV2[], re
   const picked = leading
     .filter((option) => option.coverage >= bestCoverage - ORDER_TOLERANCE)
     .sort((a, b) => Number(a.orderIndex > 0) - Number(b.orderIndex > 0) || b.coverage - a.coverage || b.smallest - a.smallest)[0];
-
-  return normalizeArea({ ...createArea(style), items: picked.order.map((asset) => items.get(asset.id)!), layout: picked.tree, seed: 0 });
+  return { style, items, picked };
 }
 
 /** Indice dell'area chiamata per nome; errore se lo spread non è fatto così. */

@@ -7,6 +7,7 @@ import { refAt, weddingProject } from "./fixtures";
 import { relationOf, storyPhotos } from "./photos";
 import { allocateSpreads, capScenes, fitRhythm, scenesOf } from "./budget";
 import { fixedSheetsFor } from "./fixed";
+import { cutSpreads, pagesFor, selectUnits } from "./paginate";
 import type { StoryPhoto } from "./types";
 
 const GENNARO_FILE = new URL("../../../../tools/album-ai/stile/gennaro.filex-stile.json", import.meta.url);
@@ -168,4 +169,59 @@ test("fogli fissi: torta e famiglia alla fine del ristorante, nell'ordine dello 
   const famiglia = result.spreads.find((entry) => entry.sheetId === "ristorante-famiglia")!;
   assert.ok(torta.time > last && famiglia.time > torta.time);
   assert.ok(torta.photos.every((entry) => entry.role === "torta"));
+});
+
+// ---------------------------------------------------------------------------
+// Scelta e impaginazione del racconto libero
+// ---------------------------------------------------------------------------
+
+test("scelta: una sola foto per gruppo di simili; al più 2 per parente; le obbligatorie prima", () => {
+  const a = photo({ score: 5, time: 1 });
+  const b = photo({ score: 4, time: 2 });
+  const c = photo({ score: 3, time: 3 });
+  const mothers = [1, 2, 3].map((n) => photo({ score: 2, mandatory: true, relation: "madre", time: 10 + n, role: "con-parenti" }));
+  const group = new Map([[a.assetId, "g1"], [b.assetId, "g1"]]);
+  const chosen = selectUnits([a, b, c, ...mothers], 10, (id) => group.get(id), new Set());
+  assert.ok(chosen.includes(a) && !chosen.includes(b) && chosen.includes(c));
+  assert.equal(chosen.filter((entry) => entry.relation === "madre").length, 2);
+  assert.deepEqual(selectUnits([a, c, ...mothers], 2, () => undefined, new Set()).map((entry) => entry.relation), ["madre", "madre"], "obbligatorie prima");
+  assert.equal(selectUnits([a, c], 5, (id) => group.get(id), new Set(["g1"])).includes(a), false, "simile a una foto dei fogli fissi");
+  assert.ok(chosen.every((entry, index) => index === 0 || entry.time >= chosen[index - 1].time), "in ordine di tempo");
+});
+
+test("tagli: madre e padre in doppie diverse, la scena non si spezza, nessuna foto persa", () => {
+  const mother = [0, 1, 2].map((n) => photo({ time: n * 20_000, relation: "madre", mandatory: true }));
+  const father = [3, 4, 5].map((n) => photo({ time: n * 20_000, relation: "padre", mandatory: true }));
+  assert.deepEqual(cutSpreads([...mother, ...father], [3, 3], []), [mother, father]);
+  const first = [0, 1, 2, 3, 4].map((n) => photo({ time: n * 30_000 }));
+  const second = [0, 1, 2, 3, 4].map((n) => photo({ time: 10 * MIN + n * 30_000 }));
+  const cut = cutSpreads([...first, ...second], [4, 6], []);
+  assert.deepEqual(cut[0], first, "taglio nella pausa lunga");
+  assert.equal(cut.flat().length, 10);
+});
+
+test("tagli: un foglio fisso in mezzo è un punto di taglio", () => {
+  const photos = [0, 1, 2, 3, 4, 5].map((n) => photo({ time: n * 20_000 }));
+  const cut = cutSpreads(photos, [3, 3], [2 * 20_000 + 1]);
+  assert.deepEqual(cut.map((spread) => spread.length), [3, 3]);
+});
+
+test("pagine: niente verticale sola, foglio intero con molte foto, riempi sulla foto sola", () => {
+  const project = weddingProject();
+  const style = gennaro();
+  const { photos } = storyPhotos(project, style);
+  const vertical = photos.find((entry) => entry.orientation === "v")!;
+  const horizontals = photos.filter((entry) => entry.orientation === "o" && entry.role === "coppia");
+  const refs = byRef(photos);
+  const mixed = pagesFor(project, style, [vertical, ...horizontals.slice(0, 3)], { full: 5, total: 10 });
+  for (const page of [mixed.left, mixed.right, mixed.full]) {
+    if (page?.length === 1) assert.equal(refs.get(page[0])!.orientation, "o", "una verticale non sta da sola");
+  }
+  const many = pagesFor(project, style, horizontals.slice(0, 8), { full: 0, total: 0 });
+  assert.equal(many.full?.length, 8, "foglio intero quando mancano fogli interi");
+  const pair = pagesFor(project, style, horizontals.slice(0, 2), { full: 5, total: 10 });
+  assert.equal(pair.left?.length, 1);
+  assert.deepEqual(pair.fill.sort(), ["left", "right"]);
+  const crowded = pagesFor(project, style, horizontals.slice(0, 6), { full: 5, total: 10 });
+  for (const page of [crowded.left, crowded.right]) if (page && page.length > 1) assert.ok((crowded.hero ?? []).filter((ref) => page.includes(ref)).length <= 1);
 });
