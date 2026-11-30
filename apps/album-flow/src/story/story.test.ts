@@ -11,7 +11,9 @@ import { cutSpreads, pagesFor, selectUnits } from "./paginate";
 import { proposeAlbum } from "./engine";
 import { applyProposal } from "./apply";
 import { checkStyle } from "./check";
-import { setSpread, spreadRevision } from "../agent/plan";
+import { applyAlbumPlan, setSpread, spreadRevision } from "../agent/plan";
+import { setPagesStyle } from "../agent/layouts";
+import type { Project } from "../model/project";
 import { assertProjectInvariants } from "../model/fixtures";
 import { refOf } from "../agent/refs";
 import { parseAlbumProject, serializeAlbumProject } from "../model/portability";
@@ -399,4 +401,42 @@ test("controllo: numeri fuori dallo Stile e album vuoto", () => {
   const empty = checkStyle({ ...project, spreads: [] }, style);
   assert.ok(empty.issues.some((issue) => /0 doppie/.test(issue.message)));
   assert.ok(empty.issues.every((issue) => issue.spread === undefined));
+});
+
+const planned = (spreads: Parameters<typeof applyAlbumPlan>[1]["spreads"]) => applyAlbumPlan(weddingProject(), { spreads });
+const messages = (project: Project, style = gennaro()) => checkStyle(project, style).issues.map((issue) => issue.message);
+
+test("controllo pagine: sposi più piccoli dei parenti e pagina intera agli invitati", () => {
+  const p = weddingProject();
+  const guest = p.assets.find((asset) => asset.agentNote?.role === "invitati")!.fileName.replace(/.[^.]+$/, "");
+  const project = planned([{ left: [guest], right: [refAt(p, "11:40"), refAt(p, "12:42"), refAt(p, "12:43"), refAt(p, "12:44")] }]);
+  const found = messages(project);
+  assert.ok(found.some((message) => /^#1: \S+ \(sposi\) più piccola di \S+ \(parenti\/invitati\)/.test(message)), found.join("\n"));
+  assert.ok(found.some((message) => /^#1 sx: pagina intera a parenti\/invitati/.test(message)), found.join("\n"));
+});
+
+test("controllo pagine: madre e padre nella stessa pagina, dettagli tra i ritratti", () => {
+  const p = weddingProject();
+  const project = planned([{ left: [refAt(p, "09:40"), refAt(p, "09:45")], right: [refAt(p, "09:00"), refAt(p, "09:21")] }]);
+  const found = messages(project);
+  assert.ok(found.some((message) => /^#1 sx: madre e padre nella stessa pagina/.test(message)), found.join("\n"));
+  assert.ok(found.some((message) => /^#1 dx: dettagli tra i ritratti/.test(message)), found.join("\n"));
+});
+
+test("controllo pagine: verticali sole e foto sola a foto intera", () => {
+  const p = weddingProject();
+  const vertical = p.assets.find((asset) => asset.width < asset.height && asset.agentNote?.role === "vestizione")!.fileName.replace(/\.[^.]+$/, "");
+  let project = planned([{ left: [vertical], right: [refAt(p, "16:00")] }]);
+  project = setPagesStyle(project, { from: 1, to: 1, page: "right", fill: false }).project;
+  const style = gennaro();
+  style.pages.maxSingleVertical = 0;
+  const found = messages(project, style);
+  assert.ok(found.some((message) => /^Verticali sole in pagina: 1 \(lo Stile ne ammette 0\): #1 sx/.test(message)), found.join("\n"));
+  assert.ok(found.some((message) => /^#1 dx: foto sola a foto intera, lo Stile dice riempi/.test(message)), found.join("\n"));
+});
+
+test("controllo pagine: l'album del motore rispetta le regole di pagina", () => {
+  const { project, style } = engineAlbum();
+  const found = checkStyle(project, style).issues.map((issue) => issue.message);
+  assert.deepEqual(found.filter((message) => /più piccola|pagina intera a parenti|nella stessa pagina|dettagli tra i ritratti|foto sola a foto intera|più foto a riempi|più foto a foto intera/.test(message)), []);
 });

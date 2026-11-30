@@ -109,6 +109,22 @@ function heroOf(page: readonly StoryPhoto[]): StoryPhoto | undefined {
   return best.strength >= 4 && !NOT_HEROES.has(best.role) ? best : undefined;
 }
 
+/** Una pagina che mescola parenti diversi (mamma e papà) costa come una pagina vuota: si cerca un'altra divisione. */
+const MIXED_COST = 2;
+const TWO_HORIZONTALS_COST = 0.3;
+const relationWords = (relation: string) => new Set(relation.split("+").filter(Boolean));
+
+/** Le due foto con parenti senza parole in comune (es. «madre» e «padre») nella stessa pagina, o undefined. */
+export function mixedRelatives(page: readonly StoryPhoto[]): [StoryPhoto, StoryPhoto] | undefined {
+  const withRelatives = page.filter((photo) => photo.mandatory && photo.relation);
+  for (const a of withRelatives) {
+    const words = relationWords(a.relation);
+    const b = withRelatives.find((other) => ![...relationWords(other.relation)].some((word) => words.has(word)));
+    if (b) return [a, b];
+  }
+  return undefined;
+}
+
 const loneVertical = (page: readonly StoryPhoto[]) => page.length === 1 && page[0].orientation === "v";
 const twoHorizontals = (page: readonly StoryPhoto[]) => page.length === 2 && page.every((photo) => photo.orientation === "o");
 
@@ -122,18 +138,23 @@ export function pagesFor(project: Project, style: AlbumStyle, group: readonly St
   for (let cut = 1; cut < photos.length; cut += 1) {
     const left = photos.slice(0, cut);
     const right = photos.slice(cut);
-    if ([left, right].some((page) => loneVertical(page) || twoHorizontals(page) || page.length > MAX_PAGE)) continue;
+    if ([left, right].some((page) => loneVertical(page) || page.length > MAX_PAGE)) continue;
     const bonus = [left, right].some((page) => page.length === 1 && page[0].full && page[0].strength === 5) ? -0.25 : 0;
-    const cost = white(project, style, left, "half", heroOf(left)?.assetId) + white(project, style, right, "half", heroOf(right)?.assetId) + 0.12 * Math.abs(left.length - right.length) + bonus;
+    // Due orizzontali sole in pagina: da evitare, ma meglio che mescolare mamma e papà.
+    const mixed = [left, right].filter((page) => mixedRelatives(page)).length * MIXED_COST + [left, right].filter(twoHorizontals).length * TWO_HORIZONTALS_COST;
+    const cost = white(project, style, left, "half", heroOf(left)?.assetId) + white(project, style, right, "half", heroOf(right)?.assetId) + 0.12 * Math.abs(left.length - right.length) + bonus + mixed;
     halves.push({ cost, left, right });
   }
   const bestHalf = halves.sort((a, b) => a.cost - b.cost)[0];
   const share = { min: style.pages.fullSheetShare.min, max: style.pages.fullSheetShare.max };
   const fullAllowed = photos.length >= style.pages.fullSheetPhotos.min && photos.length <= Math.min(MAX_PAGE, style.pages.fullSheetPhotos.max) && (fullSoFar.full === 0 || (fullSoFar.full + 1) / (fullSoFar.total + 1) <= share.max);
   if (fullAllowed) {
-    const fullCost = white(project, style, photos, "full", heroOf(photos)?.assetId);
+    const fullCost = white(project, style, photos, "full", heroOf(photos)?.assetId) + (mixedRelatives(photos) ? MIXED_COST : 0);
     const wanted = photos.length >= 7 || fullSoFar.total === 0 || fullSoFar.full / fullSoFar.total < share.min;
-    if (!bestHalf || (wanted && fullCost <= bestHalf.cost + 0.2)) {
+    // Un foglio intero che mescola parenti diversi non vince mai su due pagine che li separano.
+    const cleanHalf = bestHalf && !mixedRelatives(bestHalf.left) && !mixedRelatives(bestHalf.right);
+    const blocked = Boolean(mixedRelatives(photos) && cleanHalf);
+    if (!bestHalf || (!blocked && wanted && fullCost <= bestHalf.cost + 0.2)) {
       const hero = heroes([photos]);
       return { full: refs(photos), ...(hero.length ? { hero } : {}), fill: fillFor(style, { full: photos }) };
     }

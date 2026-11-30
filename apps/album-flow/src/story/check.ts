@@ -1,8 +1,10 @@
 import type { AlbumSpread } from "@photo-tools/shared-types";
-import type { Project } from "../model/project";
+import { pageReport } from "../agent/layouts";
+import { areaGeometry, type Project } from "../model/project";
 import type { LibraryAnalysis } from "../model/similar";
 import type { AlbumStyle, FixedSheet, SheetSlot } from "../style/types";
 import { slotMatches } from "./fixed";
+import { mixedRelatives } from "./paginate";
 import { storyPhotos } from "./photos";
 import type { StoryPhoto } from "./types";
 
@@ -59,7 +61,9 @@ export function checkStyle(project: Project, style: AlbumStyle, analysis?: Libra
   const { photos } = storyPhotos(project, style);
   const photoOf = new Map(photos.map((photo) => [photo.assetId, photo]));
   const issues: StyleIssue[] = [];
-  const opening = style.chapters[0]?.moments.length === 0 ? style.chapters[0] : undefined;
+  // Apertura: la prima doppia, se lo Stile ne prevede una e la doppia ha al più una foto (l'altra pagina è per il testo).
+  const firstCount = project.spreads[0]?.areas.reduce((sum, area) => sum + area.items.length, 0) ?? 0;
+  const opening = style.chapters[0]?.moments.length === 0 && project.spreads.length > 0 && firstCount <= 1 ? style.chapters[0] : undefined;
   const chapterOfSpread = project.spreads.map((spread, index) => (opening && index === 0 ? opening.id : spreadChapter(spread, photoOf)));
 
   // Numeri.
@@ -87,5 +91,75 @@ export function checkStyle(project: Project, style: AlbumStyle, analysis?: Libra
     const found = findSheet(sheet, chapterPhotos, candidates, photoOf);
     sheets.push(found === null ? { title: sheet.title, state: "n/a" } : found < 0 ? { title: sheet.title, state: "missing" } : { title: sheet.title, state: "ok", spread: found + 1 });
   }
+
+  issues.push(...pageIssues(project, style, photos, photoOf, chapterOfSpread, new Set(sheets.flatMap((sheet) => (sheet.spread ? [sheet.spread - 1] : []))), opening ? 0 : -1));
   return { issues, sheets };
+}
+
+/** Ruoli degli sposi da soli e dei parenti/invitati senza sposi (vocabolario del matrimonio). */
+const SOLO_COUPLE = new Set(["ritratto", "vestizione", "coppia", "spontanea"]);
+const RELATIVES = new Set(["parenti", "invitati"]);
+const TOLERANCE = 1.05;
+const MAX_FILL_LINES = 5;
+
+const pageName = (spread: AlbumSpread, areaIndex: number) => (spread.split === "full" ? "intero" : areaIndex === 0 ? "sx" : "dx");
+
+/** Ruoli «di dettaglio»: quelli le cui foto sono per lo più di tipo D (più dettaglio e dettaglio-chiesa). */
+function detailRoles(photos: readonly StoryPhoto[]): Set<string> {
+  const counts = new Map<string, { d: number; all: number }>();
+  for (const photo of photos) {
+    const entry = counts.get(photo.role) ?? { d: 0, all: 0 };
+    entry.all += 1;
+    if (photo.kind === "D") entry.d += 1;
+    counts.set(photo.role, entry);
+  }
+  return new Set([...[...counts].filter(([, entry]) => entry.d * 2 > entry.all).map(([role]) => role), "dettaglio", "dettaglio-chiesa"]);
+}
+
+function pageIssues(project: Project, style: AlbumStyle, photos: readonly StoryPhoto[], photoOf: ReadonlyMap<string, StoryPhoto>, chapterOfSpread: ReadonlyArray<string | null>, sheetSpreads: ReadonlySet<number>, openingIndex: number): StyleIssue[] {
+  const issues: StyleIssue[] = [];
+  const details = detailRoles(photos);
+  const chaptersWithDetailSheets = new Set(style.fixedSheets.filter((sheet) => [sheet.left, sheet.right, sheet.group].some((slot) => slot?.roles.some((role) => details.has(role)))).map((sheet) => sheet.chapter));
+  const sheetArea = style.sheet.widthCm * 2 * style.sheet.heightCm;
+  const loneVerticals: string[] = [];
+  const wrongFill: string[] = [];
+  project.spreads.forEach((spread, index) => {
+    if (index === openingIndex) return;
+    const n = index + 1;
+    const sized: Array<{ photo: StoryPhoto; share: number }> = [];
+    spread.areas.forEach((area, areaIndex) => {
+      if (area.items.length === 0) return;
+      const name = pageName(spread, areaIndex);
+      const page = pagePhotos(spread, areaIndex, photoOf);
+      const report = pageReport(project, spread, areaIndex);
+      const { outer } = areaGeometry(project, spread, areaIndex);
+      const scale = sheetArea > 0 ? (outer.w * outer.h) / (sheetArea * 100) : 1;
+      for (const entry of report.shares) {
+        const photo = photoOf.get(entry.assetId);
+        if (photo) sized.push({ photo, share: entry.share * scale });
+      }
+      if (page.length === 1 && area.items.length === 1 && RELATIVES.has(page[0].role)) issues.push({ spread: n, message: `#${n} ${name}: pagina intera a parenti/invitati (${page[0].ref})` });
+      const clash = sheetSpreads.has(index) ? undefined : mixedRelatives(page);
+      if (clash) issues.push({ spread: n, message: `#${n} ${name}: ${clash[0].relation} e ${clash[1].relation} nella stessa pagina` });
+      const chapter = chapterOfSpread[index];
+      if (chapter && chaptersWithDetailSheets.has(chapter) && !sheetSpreads.has(index)) {
+        const detail = page.find((photo) => details.has(photo.role));
+        if (detail && page.some((photo) => !details.has(photo.role))) issues.push({ spread: n, message: `#${n} ${name}: dettagli tra i ritratti (${detail.ref})` });
+      }
+      if (page.length === 1 && area.items.length === 1 && page[0].orientation === "v") loneVerticals.push(`#${n} ${name}`);
+      const expected = area.items.length === 1 ? style.pages.singlePhoto : style.pages.multiPhoto;
+      if (area.style.mode !== expected) wrongFill.push(`#${n} ${name}: ${area.items.length === 1 ? "foto sola" : "più foto"} a ${area.style.mode === "fill" ? "riempi" : "foto intera"}, lo Stile dice ${expected === "fill" ? "riempi" : "foto intera"}`);
+    });
+    const couple = sized.filter((entry) => SOLO_COUPLE.has(entry.photo.role));
+    const relatives = sized.filter((entry) => RELATIVES.has(entry.photo.role));
+    if (couple.length && relatives.length) {
+      const smallest = couple.reduce((a, b) => (b.share < a.share ? b : a));
+      const largest = relatives.reduce((a, b) => (b.share > a.share ? b : a));
+      if (smallest.share * TOLERANCE < largest.share) issues.push({ spread: n, message: `#${n}: ${smallest.photo.ref} (sposi) più piccola di ${largest.photo.ref} (parenti/invitati)` });
+    }
+  });
+  if (loneVerticals.length > style.pages.maxSingleVertical) issues.push({ message: `Verticali sole in pagina: ${loneVerticals.length} (lo Stile ne ammette ${style.pages.maxSingleVertical}): ${loneVerticals.join(", ")}` });
+  if (wrongFill.length > MAX_FILL_LINES) issues.push({ message: `Riempi o foto intera diversi dallo Stile in ${wrongFill.length} pagine, per esempio ${wrongFill.slice(0, 3).join("; ")}` });
+  else for (const line of wrongFill) issues.push({ spread: Number(line.slice(1, line.indexOf(" "))), message: line });
+  return issues;
 }
