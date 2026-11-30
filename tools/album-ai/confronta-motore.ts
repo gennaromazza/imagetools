@@ -1,7 +1,8 @@
 /**
  * Confronta la proposta del motore del racconto con un album finito dal fotografo.
  * Uso (dalla radice del repository):
- *   npx tsx tools/album-ai/confronta-motore.ts "<album finito .filex-album.json>" tools/album-ai/stile/gennaro.filex-stile.json
+ *   npx tsx tools/album-ai/confronta-motore.ts "<album finito .filex-album.json>" tools/album-ai/stile/gennaro.filex-stile.json [--controlla]
+ * Con --controlla stampa solo il controllo dell'album finito sullo Stile (come check_album).
  * Legge l'album in sola lettura, usa le schede dell'AI salvate nelle sue foto (agentNote) e stampa numeri: nessun dato
  * del cliente finisce nel repository.
  */
@@ -10,8 +11,11 @@ import { parseAlbumProject } from "../../apps/album-flow/src/model/portability";
 import { sanitizeStyle } from "../../apps/album-flow/src/style/sanitize";
 import { proposeAlbum } from "../../apps/album-flow/src/story/engine";
 import { resolveRefs } from "../../apps/album-flow/src/agent/refs";
+import { checkStyle } from "../../apps/album-flow/src/story/check";
 
-const [albumPath, stylePath] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const checkOnly = args.includes("--controlla");
+const [albumPath, stylePath] = args.filter((arg) => arg !== "--controlla");
 if (!albumPath || !stylePath) {
   console.error("Uso: npx tsx tools/album-ai/confronta-motore.ts <album.filex-album.json> <stile.filex-stile.json>");
   process.exit(2);
@@ -21,6 +25,15 @@ const album = parseAlbumProject(readFileSync(albumPath, "utf8"));
 const parsed = sanitizeStyle(JSON.parse(readFileSync(stylePath, "utf8")));
 if (!parsed.ok) throw new Error(parsed.error);
 const style = parsed.style;
+
+if (checkOnly) {
+  // L'album finito controllato sullo Stile, come farebbe check_album.
+  const { issues, sheets } = checkStyle(album, style);
+  console.log(`Problemi di Stile nell'album finito: ${issues.length}`);
+  for (const issue of issues) console.log(`  - ${issue.message}`);
+  console.log(`Fogli fissi: ${sheets.map((sheet) => `${sheet.state === "ok" ? "✔" : sheet.state === "missing" ? "✘" : "–"} ${sheet.title}${sheet.spread ? ` (#${sheet.spread})` : ""}`).join(" · ")}`);
+  process.exit(0);
+}
 
 // Solo le foto con la scheda dell'AI (quelle aggiunte dopo, es. copie ritoccate, non ne hanno).
 const annotated = { ...album, assets: album.assets.filter((asset) => asset.agentNote), spreads: [] };

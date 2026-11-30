@@ -365,9 +365,16 @@ test("taratura: con lo stesso parente al più 2 foto per scena, non per capitolo
 // Controllo dell'album sullo Stile
 // ---------------------------------------------------------------------------
 
-function engineAlbum(project = weddingProject(), style = smallGennaro()) {
-  const proposal = proposeAlbum(project, style);
-  return { project: applyProposal(project, proposal, false), proposal, style };
+let standardAlbum: { project: Project; proposal: ReturnType<typeof proposeAlbum>; style: AlbumStyle } | undefined;
+/** L'album del motore sul matrimonio di prova (calcolato una volta: i test non lo modificano, ne fanno copie). */
+function engineAlbum(project?: Project, style?: AlbumStyle) {
+  if (!project && !style && standardAlbum) return standardAlbum;
+  const usedProject = project ?? weddingProject();
+  const usedStyle = style ?? smallGennaro();
+  const proposal = proposeAlbum(usedProject, usedStyle);
+  const result = { project: applyProposal(usedProject, proposal, false), proposal, style: usedStyle };
+  if (!project && !style) standardAlbum = result;
+  return result;
 }
 const sheetState = (check: ReturnType<typeof checkStyle>, title: string) => check.sheets.find((sheet) => sheet.title === title);
 
@@ -465,4 +472,22 @@ test("controllo racconto: una foto ripetuta in due spread non manda in errore il
   const { project, style } = engineAlbum();
   const copy = { ...project.spreads[3], id: "doppione" };
   assert.doesNotThrow(() => checkStyle({ ...project, spreads: [...project.spreads, copy] }, style));
+});
+
+test("controllo racconto: una foto con l'orologio sfasato non rende «fuori ordine» le doppie dopo", () => {
+  const p = weddingProject();
+  // La prima doppia di Esterni ha anche una foto «delle 17:30» (altra fotocamera); la seconda va dalle 16:10 alle 16:15.
+  const odd = refAt(p, "16:35");
+  const project = applyAlbumPlan(p, { spreads: [{ left: [refAt(p, "16:00"), refAt(p, "16:05")], right: [odd] }, { left: [refAt(p, "16:10")], right: [refAt(p, "16:15")] }] });
+  project.assets = project.assets.map((asset) => (asset.fileName.startsWith(odd) ? { ...asset, captureTimeMs: weddingTime("17:30") } : asset));
+  assert.equal(messages(project).some((message) => /fuori ordine/.test(message)), false);
+});
+
+test("controllo pagine: più foto in riempi non è un problema; la foto sola sì", () => {
+  const p = weddingProject();
+  let project = applyAlbumPlan(p, { spreads: [{ left: [refAt(p, "16:00"), refAt(p, "16:05")], right: [refAt(p, "16:10")], fill: ["left"] }] });
+  project = setPagesStyle(project, { from: 1, to: 1, page: "right", fill: false }).project;
+  const found = messages(project);
+  assert.equal(found.some((message) => /più foto a riempi/.test(message)), false, found.join("\n"));
+  assert.ok(found.some((message) => /#1 dx: foto sola a foto intera/.test(message)));
 });

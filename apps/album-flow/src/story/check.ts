@@ -118,15 +118,17 @@ function storyIssues(project: Project, style: AlbumStyle, photoOf: ReadonlyMap<s
     });
     if (pairs.length) issues.push({ message: `Simili su doppie diverse: ${pairs.slice(0, MAX_SIMILAR_LINES).join("; ")}${pairs.length > MAX_SIMILAR_LINES ? ` … e altre ${pairs.length - MAX_SIMILAR_LINES}` : ""}` });
   }
-  const lastOfChapter = new Map<string, number>();
+  // Fuori ordine solo se TUTTE le foto della doppia sono state scattate prima di TUTTE quelle della doppia libera
+  // precedente dello stesso capitolo: una foto di un'altra fotocamera con l'orologio sfasato non basta.
+  const previousOfChapter = new Map<string, { first: number; last: number }>();
   inSpread.forEach((photos, index) => {
     const chapter = chapterOfSpread[index];
     if (!chapter || index === openingIndex || sheetSpreads.has(index) || photos.length === 0) return;
     const times = photos.map((photo) => photo.time);
-    const first = Math.min(...times);
-    const previous = lastOfChapter.get(chapter);
-    if (previous !== undefined && first < previous - style.scenes.pauseSeconds * 1000) issues.push({ spread: index + 1, message: `#${index + 1}: fuori ordine (${clock(first)} dopo ${clock(previous)})` });
-    lastOfChapter.set(chapter, Math.max(previous ?? -Infinity, ...times));
+    const current = { first: Math.min(...times), last: Math.max(...times) };
+    const previous = previousOfChapter.get(chapter);
+    if (previous && current.last < previous.first - style.scenes.pauseSeconds * 1000) issues.push({ spread: index + 1, message: `#${index + 1}: fuori ordine (${clock(current.first)}–${clock(current.last)} dopo ${clock(previous.first)})` });
+    previousOfChapter.set(chapter, current);
   });
   return issues;
 }
@@ -182,8 +184,9 @@ function pageIssues(project: Project, style: AlbumStyle, photos: readonly StoryP
         if (detail && page.some((photo) => !details.has(photo.role))) issues.push({ spread: n, message: `#${n} ${name}: dettagli tra i ritratti (${detail.ref})` });
       }
       if (page.length === 1 && area.items.length === 1 && page[0].orientation === "v") loneVerticals.push(`#${n} ${name}`);
-      const expected = area.items.length === 1 ? style.pages.singlePhoto : style.pages.multiPhoto;
-      if (area.style.mode !== expected) wrongFill.push(`#${n} ${name}: ${area.items.length === 1 ? "foto sola" : "più foto"} a ${area.style.mode === "fill" ? "riempi" : "foto intera"}, lo Stile dice ${expected === "fill" ? "riempi" : "foto intera"}`);
+      // Solo la foto sola: con più foto i fotografi alternano riempi e foto intera (nell'album di Gennaro 22 pagine su 58 in riempi).
+      const expected = style.pages.singlePhoto;
+      if (area.items.length === 1 && area.style.mode !== expected) wrongFill.push(`#${n} ${name}: foto sola a ${area.style.mode === "fill" ? "riempi" : "foto intera"}, lo Stile dice ${expected === "fill" ? "riempi" : "foto intera"}`);
     });
     const couple = sized.filter((entry) => SOLO_COUPLE.has(entry.photo.role));
     const relatives = sized.filter((entry) => RELATIVES.has(entry.photo.role));
