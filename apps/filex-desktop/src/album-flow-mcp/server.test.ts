@@ -115,3 +115,16 @@ test("i comandi dello Stile del fotografo sono strumenti del connettore", () => 
 test("propose_album è uno strumento del connettore", () => {
   assert.ok((TOOL_NAMES as readonly string[]).includes("propose_album"));
 });
+
+test("photo, spread e text: registrati, con descrizioni brevi (al più 2.500 caratteri insieme)", async () => {
+  const client = await connected(async () => ({ id: "", ok: true, content: [] }));
+  const { tools } = await client.listTools();
+  const added = tools.filter((tool) => ["photo", "spread", "text"].includes(tool.name));
+  assert.equal(added.length, 3);
+  const fieldText = (schema: unknown) => Object.values((schema as { properties?: Record<string, { description?: string }> }).properties ?? {}).map((field) => field.description ?? "").join("");
+  const size = added.reduce((sum, tool) => sum + (tool.description ?? "").length + fieldText(tool.inputSchema).length, 0);
+  assert.ok(size <= 2500, `descrizioni dei tre strumenti: ${size} caratteri`);
+  for (const tool of added) assert.ok(((tool.inputSchema as { required?: string[] }).required ?? []).includes("action"), `${tool.name} chiede action`);
+  const setStyle = tools.find((tool) => tool.name === "set_style")!;
+  assert.ok("mono" in ((setStyle.inputSchema as { properties?: object }).properties ?? {}));
+});

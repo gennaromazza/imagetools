@@ -257,6 +257,7 @@ Stile: ${style.name}${missing}`);
         fill: typeof args.fill === "boolean" ? args.fill : undefined,
         marginCm: optionalNumber(args.marginCm),
         gapCm: optionalNumber(args.gapCm),
+        mono: typeof args.mono === "boolean" ? args.mono : undefined,
       };
       let changed = 0;
       let skipped: number[] = [];

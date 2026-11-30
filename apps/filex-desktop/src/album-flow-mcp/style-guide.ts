@@ -27,6 +27,7 @@ export const STYLE_GUIDE = `# Impaginare un album con Album Flow
 ## Comandi
 - Le foto si indicano con il nome del file senza estensione. Gli spread si numerano da 1.
 - build_album aggiunge in coda; replace:true rifà tutto (Album Flow salva prima una copia).
+- Tutto ciò che il fotografo fa con il mouse si fa da qui: photo (inquadratura, rotazione, bordo, lucchetto, varianti simili), spread (divisione, scambio delle pagine, duplica, finito, lucchetto, Mescola, specchia, modelli e preferiti), text (titoli, nomi e data dell'Apertura, frasi del Racconto), set_style (anche bianco e nero).
 - Il fotografo vede ogni modifica in diretta e può annullarla con Ctrl+Z.
 - Quando il fotografo ti dice una preferenza che vale anche per i prossimi album («ricorda che…»), salvala con style_rule.
 `;

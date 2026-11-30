@@ -165,6 +165,8 @@ export interface PagesStyle {
   fill?: boolean;
   marginCm?: number;
   gapCm?: number;
+  /** Bianco e nero. */
+  mono?: boolean;
 }
 
 /** Margine, spazio tra le foto e foto intera/riempi su una o più pagine. Gli spread finiti o bloccati restano com'erano. */
@@ -173,8 +175,9 @@ export function setPagesStyle(project: Project, wanted: PagesStyle): { project: 
     ...(wanted.fill === undefined ? {} : { mode: wanted.fill ? ("fill" as const) : ("fit" as const) }),
     ...(wanted.marginCm === undefined ? {} : { paddingCm: wanted.marginCm }),
     ...(wanted.gapCm === undefined ? {} : { gapCm: wanted.gapCm }),
+    ...(wanted.mono === undefined ? {} : { mono: wanted.mono }),
   };
-  if (Object.keys(changes).length === 0) throw new AgentError("Indica almeno uno tra fill, marginCm e gapCm.");
+  if (Object.keys(changes).length === 0) throw new AgentError("Indica almeno uno tra fill, marginCm, gapCm e mono.");
   const from = wanted.from ?? 1;
   const to = wanted.to ?? (wanted.from ?? project.spreads.length);
   // Su tutto l'album la scelta vale anche per le pagine che verranno (come «Su tutto l'album» dell'editor).

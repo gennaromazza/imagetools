@@ -429,3 +429,11 @@ test("text: pagina sbagliata, frase del Racconto e azione sconosciuta", async ()
   assert.ok(textsOf(current()!, 0).length >= 1, "la frase è inserita");
   await assert.rejects(() => dispatchAgent(host, "text", { action: "canta" }), /Azioni di text: presets, add, edit, remove, phrase/);
 });
+
+test("set_style mono: bianco e nero su una pagina", async () => {
+  const { host, current } = fakeHost([makeProject(6)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)], right: [R(1)] }] });
+  assert.match(textOf(await dispatchAgent(host, "set_style", { from: 1, page: "right", mono: true })), /Stile cambiato in 1 spread/);
+  assert.equal(current()!.spreads[0].areas[1].style.mono, true);
+  assert.equal(current()!.spreads[0].areas[0].style.mono, false);
+});

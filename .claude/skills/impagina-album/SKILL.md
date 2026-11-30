@@ -50,15 +50,22 @@ Prima di tutto chiama `status`. Se risponde che Album Flow non è aperto, chiedi
    - `notes`: `BN` se la foto è già in bianco e nero, `simile a NNNN` per i quasi doppioni, `DOPO:NOME` per le foto fuori
      ordine. I dettagli indossati (sciabola in mano, mani sul cordone) sono vestizione o ritratto, non dettaglio.
    Avvisa Gennaro ogni 2-3 provini a che punto sei.
-5. **Piano.** Decidi foglio per foglio con le regole qui sotto, poi un solo `build_album` con tutti gli spread
-   (`left`/`right` per le pagine, `full` per i fogli interi, `hero` per la foto che deve avere la cella più grande).
+5. **Piano.** `propose_album`: Album Flow propone l'album con lo Stile di Gennaro (scelta, fogli fissi, pagine).
+   Leggila con le regole qui sotto, guarda le foto dubbie, poi `propose_album { apply: true }`. Un `build_album` con
+   un piano tuo (`left`/`right`, `full`, `hero`) solo se la proposta non va e lo dici a Gennaro.
 6. **Controllo, doppia per doppia.** `describe_spreads` con `details: true` (bianco di ogni pagina e quota di ogni
    foto: chi è grande?), `render_spreads` a blocchi di 8 e `check_album` (segnala le pagine con molto bianco). Cerca:
    fogli fissi mancanti (spuntali uno per uno), parenti più grandi degli sposi, molto bianco, ordine cronologico rotto,
    stessa situazione su due fogli, persone diverse (mamma/papà) mescolate, dettagli in mezzo ai ritratti o alla festa,
    parenti stretti mancanti, piedi tagliati, simili nello stesso spread. Per cambiare disposizione senza cambiare foto:
    `page_layouts` e `set_layout`; per foto o pagine: `set_spread`, `swap_photo`, `move_spread`; poi ricontrolla.
-   Tutto si fa dal connettore, non con il mouse; se manca un comando, dillo a Gennaro.
+   **Tutto si fa dal connettore**, mai con il mouse o il computer use:
+   - `photo`: inquadratura (piedi tagliati, raddrizza), rotazione, bordo, lucchetto, varianti tra le simili;
+   - `spread`: foglio intero/diviso/terzi, scambio delle pagine, duplica, finito, lucchetto, Mescola, specchia,
+     modelli e preferiti di Gennaro;
+   - `text`: nomi e data dell'Apertura (`add`), frasi del Racconto (`phrase`), mai versi di canzoni;
+   - `set_style { mono: true }` per il bianco e nero.
+   Se manca un comando, dillo a Gennaro.
 7. **Consegna.** Dì a Gennaro quante doppie, quante foto per capitolo e cosa hai lasciato fuori e perché. Le correzioni
    le fa lui nell'app.
 
