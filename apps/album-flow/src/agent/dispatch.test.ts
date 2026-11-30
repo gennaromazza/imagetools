@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DesktopAgentContent } from "@photo-tools/desktop-contracts";
 import { makeProject } from "../model/fixtures";
+import { weddingProject } from "../story/fixtures";
 import type { ImportCandidate } from "../model/import";
 import { serializeAlbumProject } from "../model/portability";
 import type { Project } from "../model/project";
@@ -245,4 +246,32 @@ test("import_style_profile: legge il file, salva lo Stile e dice gli avvisi; fil
   await assert.rejects(() => dispatchAgent(host, "import_style_profile", { path: "D:\stili\rotto.filex-stile.json" }), /non è uno Stile/);
   await assert.rejects(() => dispatchAgent(host, "import_style_profile", { path: "D:\stili\manca.filex-stile.json" }), /Non riesco a leggere/);
   assert.deepEqual(styles.list.map((style) => style.id), ["mio", "altro"]);
+});
+
+// ---------------------------------------------------------------------------
+// propose_album
+// ---------------------------------------------------------------------------
+
+test("propose_album: senza schede rifiuta; con le schede propone senza toccare l'album", async () => {
+  const { host } = fakeHost([makeProject(6)]);
+  await assert.rejects(() => dispatchAgent(host, "propose_album", {}), /Mancano le schede di 6 foto/);
+  const wedding = fakeHost([weddingProject()]);
+  const out = textOf(await dispatchAgent(wedding.host, "propose_album", {}));
+  const lines = out.split("\n").filter((line) => line.startsWith("#"));
+  assert.ok(lines.length >= 5, out);
+  assert.match(lines[0], /^#1 Apertura \| sx: — \| dx: \S+/);
+  assert.match(out, /Lasciate fuori: \d+/);
+  assert.match(out, /apply:true/);
+  assert.equal(wedding.current()!.spreads.length, 0);
+});
+
+test("propose_album apply: impagina; con replace fa prima la copia di sicurezza", async () => {
+  const wedding = fakeHost([weddingProject()]);
+  await dispatchAgent(wedding.host, "propose_album", { apply: true });
+  const first = wedding.current()!.spreads.length;
+  assert.ok(first >= 5);
+  assert.ok(wedding.current()!.agentProposal);
+  await dispatchAgent(wedding.host, "propose_album", { apply: true, replace: true });
+  assert.ok(wedding.log.some((line) => line.startsWith("backup prima-di-ricostruire")));
+  assert.equal(wedding.current()!.spreads.length, first);
 });

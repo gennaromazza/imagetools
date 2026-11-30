@@ -111,3 +111,7 @@ test("createPipeCaller: connessione caduta a comando consegnato, niente riavvio 
 test("i comandi dello Stile del fotografo sono strumenti del connettore", () => {
   for (const name of ["style_profile", "use_style_profile", "style_rule", "import_style_profile"]) assert.ok((TOOL_NAMES as readonly string[]).includes(name), name);
 });
+
+test("propose_album è uno strumento del connettore", () => {
+  assert.ok((TOOL_NAMES as readonly string[]).includes("propose_album"));
+});

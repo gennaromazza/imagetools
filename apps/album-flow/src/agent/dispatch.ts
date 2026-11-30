@@ -15,7 +15,9 @@ import { setPageLayout, setPagesStyle, type PageName, type PagesStyle } from "./
 import { AgentError, applyAlbumPlan, moveSpread, removeSpreads, setSpread, swapPhoto, type PlanSpread } from "./plan";
 import { refOf, resolveRefs } from "./refs";
 import { styleGuideText } from "../style/guide";
-import { importStyleProfile, styleProfile, styleRule, useStyleProfile } from "./style-commands";
+import { importStyleProfile, proposalText, styleProfile, styleRule, useStyleProfile } from "./style-commands";
+import { proposeAlbum } from "../story/engine";
+import { applyProposal } from "../story/apply";
 import type { AlbumStyle } from "../style/types";
 
 /** Disegno di provini e anteprime (JPEG in base64), fatto dal renderer con canvas. */
@@ -300,6 +302,16 @@ Stile: ${style.name}${missing}`);
       return text(useStyleProfile(host, asString(args.id, "l'id dello Stile")));
     case "style_rule":
       return text(styleRule(host, typeof args.add === "string" ? args.add.trim() : "", typeof args.remove === "string" ? args.remove.trim() : ""));
+    case "propose_album": {
+      const project = requireActive(host);
+      const { style } = host.style();
+      const proposal = proposeAlbum(project, style, host.analysis());
+      if (args.apply !== true) return text(proposalText(proposal, style));
+      const replace = args.replace === true;
+      if (replace && project.spreads.length) await host.backup(project, "prima-di-ricostruire");
+      const next = change(host, (current) => applyProposal(current, proposal, replace));
+      return text(`Impaginata: ${proposal.spreads.length} doppie (l'album ne ha ${next.spreads.length}). Controlla con render_spreads.\n${proposalText(proposal, style)}`);
+    }
     case "import_style_profile":
       return text(await importStyleProfile(host, asString(args.path, "il percorso del file"), args.replace === true));
     default:

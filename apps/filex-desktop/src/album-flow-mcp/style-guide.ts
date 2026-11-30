@@ -6,8 +6,8 @@ export const STYLE_GUIDE = `# Impaginare un album con Album Flow
 2. list_photos: ordine di scatto, fotocamere, capitoli. Se due fotocamere hanno orari sfalsati, ragiona sulle scene, non sull'ora.
 3. contact_sheet a blocchi di 25 su tutte le foto; similar_groups per i quasi doppioni.
 4. annotate_photos: una scheda per foto (momento, tipo, con chi, forza 1-5, regge la pagina, ruolo, dove sta il soggetto).
-5. build_album con il piano intero; poi render_spreads a blocchi di 8 e check_album.
-6. Correggi con set_spread, swap_photo, move_spread; ricontrolla prima di dire che hai finito.
+5. propose_album: Album Flow propone l'album con lo Stile (scelta, fogli fissi, pagine). Leggi la proposta, guarda le foto dubbie, poi propose_album apply:true (build_album solo per un piano tuo).
+6. render_spreads a blocchi di 8 e check_album; correggi solo dove serve con set_spread, swap_photo, move_spread e ricontrolla prima di dire che hai finito.
 
 ## Racconto
 - Ordine cronologico; un momento non si spezza su due fogli e due momenti diversi non si mescolano in una pagina.

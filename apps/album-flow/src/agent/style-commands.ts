@@ -1,6 +1,7 @@
 import { styleGuideText } from "../style/guide";
 import { importStyleText, withRuleAdded, withRuleRemoved } from "../style/store";
 import type { AlbumStyle } from "../style/types";
+import type { StoryProposal } from "../story/types";
 import { AgentError } from "./guards";
 import type { AgentHost } from "./dispatch";
 
@@ -46,4 +47,27 @@ export async function importStyleProfile(host: AgentHost, path: string, replace:
   save(host, result.list);
   const warnings = result.warnings.length ? `\nCorrezioni:\n${result.warnings.map((warning) => `- ${warning}`).join("\n")}` : "";
   return `Stile «${result.style.name}» importato (id ${result.style.id}). Per usarlo nel progetto: use_style_profile.${warnings}`;
+}
+
+const pageText = (refs: string[] | undefined, hero: readonly string[], filled: boolean) => (refs?.length ? `${refs.map((ref) => (hero.includes(ref) ? `${ref}*` : ref)).join(", ")}${filled ? " (riempi)" : ""}` : "—");
+
+/** La proposta in righe compatte: una per doppia, con il perché; poi fogli fissi mancanti e foto lasciate fuori. */
+export function proposalText(proposal: StoryProposal, style: AlbumStyle): string {
+  const titles = new Map(style.chapters.map((chapter) => [chapter.id, chapter.title]));
+  const photos = proposal.spreads.reduce((sum, spread) => sum + (spread.left?.length ?? 0) + (spread.right?.length ?? 0) + (spread.full?.length ?? 0), 0);
+  const lines = proposal.spreads.map((spread, index) => {
+    const hero = spread.hero ?? [];
+    const pages = spread.full
+      ? `foglio: ${pageText(spread.full, hero, spread.fill.includes("full"))}`
+      : `sx: ${pageText(spread.left, hero, spread.fill.includes("left"))} | dx: ${pageText(spread.right, hero, spread.fill.includes("right"))}`;
+    return `#${index + 1} ${titles.get(spread.chapterId) ?? spread.chapterId} | ${pages} | ${spread.reason}`;
+  });
+  const shown = proposal.leftOut.slice(0, 30).map((entry) => `${entry.ref} (${entry.reason})`).join("; ");
+  return [
+    `Proposta con lo Stile «${style.name}»: ${proposal.spreads.length} doppie, ${photos} foto (* = protagonista).`,
+    ...lines,
+    ...(proposal.warnings.length ? ["Attenzione:", ...proposal.warnings.map((warning) => `- ${warning}`)] : []),
+    `Lasciate fuori: ${proposal.leftOut.length}${shown ? `. Le prime: ${shown}` : ""}.`,
+    "Per impaginarla: propose_album apply:true (replace:true rifà tutto l'album, con copia di sicurezza).",
+  ].join("\n");
 }
