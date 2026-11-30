@@ -45,6 +45,7 @@ import { RelinkDialog } from "./RelinkDialog";
 import { useMissingPhotos } from "../hooks/useMissingPhotos";
 import { useNewFeature } from "../hooks/useNewFeature";
 import { applyRelink } from "../model/relinkAssets";
+import { applyPathMoves, autoRelink, dominantRemap, loadPathRemaps, relinkCandidates, rememberPathRemaps } from "../model/pathRemap";
 import { driveAvailable } from "../desktop/cloud";
 import { addTextBelow, alignOverlayToPage } from "../model/designAlign";
 import { makeAreaFree, restoreAutomatic, setAreaLocked, setSpreadLock } from "../model/layoutLock";
@@ -86,6 +87,10 @@ export interface WorkspaceProps {
   onSaveToFile?: () => Promise<string | null>;
   /** Dopo «Esporta → Salva progetto»: il file scritto (può diventare il collegamento). */
   onProjectFileSaved?: (path: string | null) => void;
+  /** Percorso del file `.filex-album.json` collegato, su questo PC: serve a ritrovare da solo le foto viste da un altro PC. */
+  projectFilePath?: string;
+  /** Le foto sono state ritrovate da sole con un altro nome del disco: non è una modifica dell'album da salvare sul file. */
+  onPathsRebased?: (before: AlbumProjectV2, after: AlbumProjectV2) => void;
 }
 
 const FILE_STATE: Record<FileStatus, { text: string; tone: "ok" | "warn" | "danger" }> = {
@@ -114,7 +119,7 @@ function layoutRefusal(spread: { done?: boolean; areas: ReadonlyArray<{ locked?:
 
 type SidecarColor = "red" | "yellow" | "green" | "blue" | "purple" | null;
 
-export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial = false, fileStatus, onSaveToFile, onProjectFileSaved }: WorkspaceProps) {
+export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial = false, fileStatus, onSaveToFile, onProjectFileSaved, projectFilePath, onPathsRebased }: WorkspaceProps) {
   const [history, setHistoryState] = useState<History<AlbumProjectV2>>(() => createHistory(initial));
   // La cronologia più recente vive anche in una ref: i comandi si applicano in modo sincrono (una sola volta, anche in
   // StrictMode) e due modifiche nello stesso istante si compongono invece di sovrascriversi.
@@ -1073,7 +1078,31 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
     preset: (preset: ChapterPreset) => commit((p) => applyChapterPreset(p, preset)),
   };
 
-  const { missingIds } = useMissingPhotos(project.assets);
+  const { missingIds, checking: checkingPhotos } = useMissingPhotos(project.assets);
+  // Lo stesso disco ha un nome diverso su ogni PC («E:» qui, «Z:» o «\\PC\E» sull'altro): le foto si ritrovano da sole,
+  // senza «Ricollega» e senza un passo da annullare. Una sola prova per ogni gruppo di foto mancanti.
+  const autoRelinkTried = useRef(new Set<string>());
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    const api = getDesktop();
+    if (checkingPhotos || missingIds.size === 0 || !api?.statFiles) return;
+    const key = `${projectFilePath ?? ""}|${[...missingIds].sort().join(",")}`;
+    if (autoRelinkTried.current.has(key)) return;
+    autoRelinkTried.current.add(key);
+    void (async () => {
+      const start = historyRef.current.present;
+      const candidates = relinkCandidates(start.assets, missingIds, loadPathRemaps(), projectFilePath);
+      if (candidates.length === 0) return;
+      const { found, used } = await autoRelink(start.assets, missingIds, candidates, (paths) => api.statFiles!(paths));
+      if (!mounted.current || found.size === 0) return;
+      const before = historyRef.current.present;
+      setHistory(mapHistory(historyRef.current, (state) => applyPathMoves(state, found, used)));
+      rememberPathRemaps(used);
+      onPathsRebased?.(before, historyRef.current.present);
+      notify(`${found.size} ${found.size === 1 ? "foto ritrovata" : "foto ritrovate"} da sole in «${used[0].to}» (prima erano in «${used[0].from}»).`);
+    })().catch(() => undefined);
+  }, [checkingPhotos, missingIds, projectFilePath, setHistory, notify, onPathsRebased]);
   useEffect(() => {
     if (reopenSocial.current && project.assets.length > 0 && !importSource && !dialog) { reopenSocial.current = false; setDialog("social"); }
   }, [project.assets.length, importSource, dialog]);
@@ -1326,7 +1355,11 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
       {dialog === "format" ? <FormatDialog sheet={project.settings.sheet} gapCm={project.settings.defaultStyle.gapCm} onClose={() => setDialog(null)} onApply={(sheet, gapCm) => { const out = { updated: 0 }; commit((p) => { const gapped = setAlbumGap(touch({ ...p, settings: { ...p.settings, sheet } }), gapCm); out.updated = gapped.updated; return gapped.project; }); setDialog(null); notify(out.updated > 0 ? `Formato e spazio aggiornati: ${out.updated} ${out.updated === 1 ? "pagina" : "pagine"} con il nuovo spazio tra le foto.` : "Formato cambiato: i layout si sono adattati al nuovo foglio.", true); }} /> : null}
       {dialog === "template" && templateEdit ? <TemplateEditor sheet={project.settings.sheet} style={project.settings.defaultStyle} initial={templateEdit.initial} seed={templateEdit.seed} onClose={() => { setDialog(null); setTemplateEdit(null); }} onSave={(template) => { try { storeTemplates(upsertTemplate(templates, template)); notify(`Template «${template.name}» salvato.`); setDialog(null); setTemplateEdit(null); } catch (error) { notify(error instanceof Error ? error.message : "Template non salvato."); } }} /> : null}
       {dialog === "cloud" ? <CloudDialog project={project} onClose={() => setDialog(null)} onOpenCopy={(copy) => { setDialog(null); onOpenCopy?.(copy); }} /> : null}
-      {dialog === "relink" ? <RelinkDialog project={project} missingIds={missingIds} onClose={() => setDialog(null)} onApply={(result) => { commit((p) => applyRelink(p, result)); notify(`${result.found.size} ${result.found.size === 1 ? "foto ricollegata" : "foto ricollegate"}.`, true); }} /> : null}
+      {dialog === "relink" ? <RelinkDialog project={project} missingIds={missingIds} onClose={() => setDialog(null)} onApply={(result) => {
+        // Il disco ha cambiato nome? Lo si ricorda su questo PC, così gli altri album si ritrovano da soli.
+        const learned = dominantRemap(project.assets.flatMap((asset) => { const hit = result.found.get(asset.id); return hit && asset.absolutePath ? [{ from: asset.absolutePath, to: hit.absolutePath }] : []; }));
+        if (learned) rememberPathRemaps([learned]);
+        commit((p) => applyRelink(p, result)); notify(`${result.found.size} ${result.found.size === 1 ? "foto ricollegata" : "foto ricollegate"}.`, true); }} /> : null}
       {dialog === "shortcuts" ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "chapters" ? (
         <ChapterManager project={project} onClose={() => setDialog(null)} onCreate={manage.create} onRename={manage.rename} onRecolor={manage.recolor} onMove={manage.move} onRemove={manage.remove} onApplyPreset={manage.preset} onError={notify} />

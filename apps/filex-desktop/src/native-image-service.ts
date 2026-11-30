@@ -27,6 +27,7 @@ import {
 } from "./raw-jpeg-extractor.js";
 import { applyExifOrientation } from "./exif-orientation.js";
 import { isPsdPath, renderPsdCompositeToJpeg } from "./psd-image-service.js";
+import { PREVIEW_MASTER_DIMENSION, canDeriveFromPreviewMaster, shouldBuildPreviewMaster } from "./preview-master-policy.js";
 
 const { app, nativeImage } = electron;
 
@@ -1598,9 +1599,72 @@ function readJpegDimensionsOrDecode(buffer: Buffer): { width: number; height: nu
   return decoded ? { width: decoded.width, height: decoded.height } : null;
 }
 
+async function resizeToJpeg(
+  sharpMod: NonNullable<Awaited<ReturnType<typeof getSharp>>>,
+  input: Uint8Array,
+  maxDimension: number,
+): Promise<DesktopRenderedImage | null> {
+  const { data, info } = await sharpMod(input)
+    .rotate() // honour EXIF orientation
+    .resize(maxDimension, maxDimension, { fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 90 })
+    .toBuffer({ resolveWithObject: true });
+  return info.width > 0 && info.height > 0
+    ? { bytes: new Uint8Array(data), mimeType: "image/jpeg", width: info.width, height: info.height }
+    : null;
+}
+
+/** Master a 2400 px già pronta (memoria, poi cache su disco locale), con la stessa chiave delle anteprime a quella taglia. */
+async function readPreviewMaster(absolutePath: string, sourceFileKey: string): Promise<DesktopRenderedImage | null> {
+  const cacheKey = getRenderedPreviewCacheKey(absolutePath, PREVIEW_MASTER_DIMENSION, sourceFileKey);
+  const inMemory = getCachedRenderedPreview(cacheKey);
+  if (inMemory) {
+    return inMemory;
+  }
+  const onDisk = await getCachedPreviewFromDisk(absolutePath, sourceFileKey, PREVIEW_MASTER_DIMENSION);
+  return onDisk ? cacheRenderedPreview(cacheKey, onDisk) : null;
+}
+
+function keepPreviewMaster(absolutePath: string, sourceFileKey: string, master: DesktopRenderedImage): void {
+  const cached = cacheRenderedPreview(getRenderedPreviewCacheKey(absolutePath, PREVIEW_MASTER_DIMENSION, sourceFileKey), master);
+  void storePreviewInDiskCache(absolutePath, sourceFileKey, PREVIEW_MASTER_DIMENSION, cached);
+}
+
+/** Letture dell'originale in corso, per foto: la miniatura e l'anteprima chieste insieme leggono il file una volta sola. */
+const pendingMasterReads = new Map<string, Promise<{ fileBuffer: Buffer; master: DesktopRenderedImage | null }>>();
+
+function readSourceForMaster(
+  sharpMod: NonNullable<Awaited<ReturnType<typeof getSharp>>>,
+  absolutePath: string,
+  sourceFileKey: string,
+  maxDimension: number,
+): Promise<{ fileBuffer: Buffer; master: DesktopRenderedImage | null }> {
+  const key = getRenderedPreviewCacheKey(absolutePath, PREVIEW_MASTER_DIMENSION, sourceFileKey);
+  const pending = pendingMasterReads.get(key);
+  if (pending) {
+    return pending;
+  }
+  const task = (async () => {
+    const fileBuffer = await readFile(absolutePath);
+    if (!shouldBuildPreviewMaster(fileBuffer.byteLength, maxDimension, sourceFileKey)) {
+      return { fileBuffer, master: null };
+    }
+    const master = await resizeToJpeg(sharpMod, fileBuffer, PREVIEW_MASTER_DIMENSION).catch(() => null);
+    if (master) {
+      keepPreviewMaster(absolutePath, sourceFileKey, master);
+    }
+    return { fileBuffer, master };
+  })().finally(() => {
+    pendingMasterReads.delete(key);
+  });
+  pendingMasterReads.set(key, task);
+  return task;
+}
+
 async function renderNativePreviewFromPath(
   absolutePath: string,
   maxDimension: number,
+  sourceFileKey?: string,
 ): Promise<DesktopRenderedImage | null> {
   if (maxDimension <= 0) {
     return null;
@@ -1611,22 +1675,30 @@ async function renderNativePreviewFromPath(
   const sharpMod = await getSharp();
   if (sharpMod) {
     try {
+      // Una foto pesante si legge per intero una volta sola (anche dalla rete): le taglie minori escono dalla master locale.
+      const useMaster = canDeriveFromPreviewMaster(maxDimension, sourceFileKey);
+      if (useMaster) {
+        const master = await readPreviewMaster(absolutePath, sourceFileKey!);
+        const derived = master ? await resizeToJpeg(sharpMod, master.bytes, maxDimension).catch(() => null) : null;
+        if (derived) {
+          return derived;
+        }
+      }
       // Il file si legge con Node e a sharp si passa il contenuto: con `sharp(percorso)` libvips su Windows tiene il file
       // aperto senza permettere di rinominarlo/sostituirlo per tutta la decodifica, e Photoshop non riesce a salvare la foto
       // (EPERM) mentre le miniature o le anteprime vengono generate. Così resta occupato solo il tempo della lettura.
-      const fileBuffer = await readFile(absolutePath);
-      const { data, info } = await sharpMod(fileBuffer)
-        .rotate() // honour EXIF orientation
-        .resize(maxDimension, maxDimension, { fit: "inside", withoutEnlargement: true })
-        .jpeg({ quality: 90 })
-        .toBuffer({ resolveWithObject: true });
-      if (info.width > 0 && info.height > 0) {
-        return {
-          bytes: new Uint8Array(data),
-          mimeType: "image/jpeg",
-          width: info.width,
-          height: info.height,
-        };
+      const { fileBuffer, master } = useMaster
+        ? await readSourceForMaster(sharpMod, absolutePath, sourceFileKey!, maxDimension)
+        : { fileBuffer: await readFile(absolutePath), master: null };
+      if (master) {
+        const derived = await resizeToJpeg(sharpMod, master.bytes, maxDimension).catch(() => null);
+        if (derived) {
+          return derived;
+        }
+      }
+      const rendered = await resizeToJpeg(sharpMod, fileBuffer, maxDimension);
+      if (rendered) {
+        return rendered;
       }
     } catch {
       // fall through to nativeImage
@@ -1775,7 +1847,7 @@ async function getDesktopPreviewInternal(
     }
 
     if (!rawPath) {
-      const nativePreview = await runDecodeTask(false, () => renderNativePreviewFromPath(absolutePath, maxDimension));
+      const nativePreview = await runDecodeTask(false, () => renderNativePreviewFromPath(absolutePath, maxDimension, sourceFileKey));
       if (nativePreview) {
         const rendered = cacheRenderedPreview(cacheKey, nativePreview);
         void storePreviewInDiskCache(absolutePath, sourceFileKey, maxDimension, rendered);
@@ -2383,7 +2455,7 @@ async function computeDesktopThumbnail(
     }
 
     if (!exifFastPathSucceeded) {
-      const nativeRendered = await runDecodeTask(false, () => renderNativePreviewFromPath(absolutePath, maxDimension));
+      const nativeRendered = await runDecodeTask(false, () => renderNativePreviewFromPath(absolutePath, maxDimension, sourceFileKey));
       if (nativeRendered) {
         const rendered = cacheThumbnailInMemory(dedupeKey, nativeRendered);
         void storeThumbnailInDiskCache(absolutePath, sourceFileKey, maxDimension, quality, rendered);

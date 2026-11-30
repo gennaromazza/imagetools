@@ -235,6 +235,21 @@ export function useFileSync({ projectsRef, active, upsert, open, setBanner }: De
     }
   }, [enabled, projectsRef]);
 
+  /**
+   * Foto ritrovate da sole con il nome del disco di questo PC: se prima l'album era uguale al file, resta «salvato».
+   * Il file tiene i percorsi dell'altro PC finché non si salva una modifica vera; ogni PC li ritrova da solo.
+   * Si aggiorna solo l'impronta, non quella del file: un salvataggio dell'altro PC nel frattempo resta visibile.
+   */
+  const rebaseSaved = useCallback((before: AlbumProjectV2, after: AlbumProjectV2) => {
+    const link = linksRef.current[after.projectId];
+    if (!link || albumFingerprint(before) !== link.savedHash) return;
+    const next = { ...link, savedHash: albumFingerprint(after) };
+    setFileLink(after.projectId, next);
+    linksRef.current = { ...linksRef.current, [after.projectId]: next };
+    setLinks((current) => ({ ...current, [after.projectId]: next }));
+    setFingerprint({ id: after.projectId, hash: next.savedHash });
+  }, []);
+
   /** Dopo «Esporta → Salva progetto»: il file diventa il collegamento solo se l'album non ne ha già uno. */
   const linkExported = useCallback(async (project: AlbumProjectV2, path: string | null) => {
     if (!enabled || !path || linksRef.current[project.projectId]) return;
@@ -242,5 +257,6 @@ export function useFileSync({ projectsRef, active, upsert, open, setBanner }: De
     if (stamp) remember(project.projectId, { path, stamp, savedHash: albumFingerprint(project) });
   }, [enabled, remember]);
 
-  return { enabled, status, question, openPicked, openFromHome, save, confirmExit, hasUnsavedLinked, saveOnClose, linkExported, forget };
+  const activePath = activeId ? links[activeId]?.path : undefined;
+  return { enabled, status, question, activePath, openPicked, openFromHome, save, confirmExit, hasUnsavedLinked, saveOnClose, linkExported, rebaseSaved, forget };
 }

@@ -236,6 +236,8 @@ export function App() {
           fileStatus={fileSync.status}
           onSaveToFile={fileSync.enabled ? saveActiveToFile : undefined}
           onProjectFileSaved={onProjectFileSaved}
+          projectFilePath={fileSync.activePath}
+          onPathsRebased={fileSync.rebaseSaved}
         />
       ) : (
         <Home
