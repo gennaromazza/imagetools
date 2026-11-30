@@ -6,6 +6,7 @@ import type { AlbumStyle } from "../style/types";
 import { refAt, weddingProject } from "./fixtures";
 import { relationOf, storyPhotos } from "./photos";
 import { allocateSpreads, capScenes, fitRhythm, scenesOf } from "./budget";
+import { fixedSheetsFor } from "./fixed";
 import type { StoryPhoto } from "./types";
 
 const GENNARO_FILE = new URL("../../../../tools/album-ai/stile/gennaro.filex-stile.json", import.meta.url);
@@ -110,4 +111,61 @@ test("budget: il ritmo si riduce se le foto non bastano, le doppie leggere resta
   assert.deepEqual(fitRhythm([5, 6, 2, 4], 12), [3, 3, 2, 4]);
   assert.deepEqual(fitRhythm([3, 3], 2), [3, 3]);
   assert.deepEqual(fitRhythm([5, 4], 20), [5, 4]);
+});
+
+// ---------------------------------------------------------------------------
+// Fogli fissi
+// ---------------------------------------------------------------------------
+
+function chapterPhotos(chapterId: string, project = weddingProject()) {
+  return storyPhotos(project, gennaro()).photos.filter((entry) => entry.chapterId === chapterId);
+}
+const byRef = (photos: readonly StoryPhoto[]) => new Map(photos.map((entry) => [entry.ref, entry]));
+
+test("fogli fissi: casa sposo, dettagli di tipi diversi a sinistra e lo sposo che si prepara a destra", () => {
+  const photos = chapterPhotos("casa-sposo");
+  const result = fixedSheetsFor("casa-sposo", photos, gennaro());
+  const sheet = result.spreads.find((entry) => entry.sheetId === "casa-sposo-dettagli")!;
+  assert.ok(sheet, "foglio dei dettagli");
+  const refs = byRef(photos);
+  const left = sheet.left!.map((ref) => refs.get(ref)!);
+  assert.ok(left.length >= 2 && left.length <= 6);
+  assert.ok(left.every((entry) => entry.role === "dettaglio"));
+  assert.equal(new Set(left.map((entry) => entry.expression.split(" ")[0])).size, left.length, "tipi diversi");
+  assert.ok(sheet.right!.length <= 2 && sheet.right!.every((ref) => refs.get(ref)!.role === "vestizione"));
+  assert.ok(sheet.reason.includes("Dettagli e ritratto dello sposo"));
+  assert.ok(photos.filter((entry) => entry.role === "dettaglio").every((entry) => result.excluded.has(entry.assetId)), "i dettagli non tornano nel racconto");
+  assert.ok(sheet.time < Math.min(...photos.map((entry) => entry.time)), "all'inizio");
+});
+
+test("fogli fissi: chiesa, firme a sinistra e gruppi a destra dopo il rito; i dettagli restano nella loro pagina", () => {
+  const photos = chapterPhotos("chiesa");
+  const result = fixedSheetsFor("chiesa", photos, gennaro());
+  const refs = byRef(photos);
+  const firme = result.spreads.find((entry) => entry.sheetId === "chiesa-firme")!;
+  assert.ok(firme.left!.every((ref) => refs.get(ref)!.role === "firme"));
+  assert.ok(firme.right!.every((ref) => refs.get(ref)!.kind === "G"));
+  const lastRite = Math.max(...photos.filter((entry) => entry.role === "rito").map((entry) => entry.time));
+  assert.ok(firme.time > lastRite);
+  assert.ok(photos.filter((entry) => entry.role === "dettaglio-chiesa").every((entry) => result.excluded.has(entry.assetId)));
+  const used = [...result.spreads.flatMap((entry) => [...(entry.left ?? []), ...(entry.right ?? [])]), ...result.groups.flatMap((group) => group.photos.map((entry) => entry.ref))];
+  assert.equal(new Set(used).size, used.length, "nessuna foto in due fogli");
+});
+
+test("fogli fissi: senza foto delle firme il foglio non si fa e lo si dice", () => {
+  const photos = chapterPhotos("chiesa").filter((entry) => entry.role !== "firme");
+  const result = fixedSheetsFor("chiesa", photos, gennaro());
+  assert.equal(result.spreads.some((entry) => entry.sheetId === "chiesa-firme"), false);
+  assert.ok(result.missing.includes("Firme e gruppi all'altare"));
+  assert.ok(photos.filter((entry) => entry.kind === "G" && entry.role === "gruppo-posa").some((entry) => !result.excluded.has(entry.assetId)), "i gruppi tornano disponibili");
+});
+
+test("fogli fissi: torta e famiglia alla fine del ristorante, nell'ordine dello Stile", () => {
+  const photos = chapterPhotos("ristorante");
+  const result = fixedSheetsFor("ristorante", photos, gennaro());
+  const last = Math.max(...photos.map((entry) => entry.time));
+  const torta = result.groups.find((group) => group.sheetId === "ristorante-torta")!;
+  const famiglia = result.spreads.find((entry) => entry.sheetId === "ristorante-famiglia")!;
+  assert.ok(torta.time > last && famiglia.time > torta.time);
+  assert.ok(torta.photos.every((entry) => entry.role === "torta"));
 });
