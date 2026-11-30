@@ -21,6 +21,27 @@ export interface WhatsNewRelease {
 /** Dal più recente al più vecchio. */
 export const WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: "0.2.58",
+    date: "2026-11-30",
+    headline: "Due PC senza ricollegare, e più veloce in rete",
+    items: [
+      {
+        title: "Le foto si ritrovano da sole sull'altro PC",
+        text: "Se il disco condiviso ha un nome diverso sui due PC (per esempio E: su uno e Z: sull'altro), Album Flow lo capisce da solo quando apri l'album e ricollega le foto senza chiederti nulla. Se una volta lo fai a mano con «Ricollega», se lo ricorda per tutti gli album. E l'album resta «Salvato sul file»: ritrovare le foto non è una modifica.",
+        where: ["Apri progetto…", "Ricollega", "Salva sul file"],
+      },
+      {
+        title: "Album più veloce da un disco di rete",
+        text: "Ogni foto si legge dalla rete una volta sola: il PC ne tiene una copia leggera e da lì prepara miniature e anteprime. La prima apertura è già più rapida, dalla seconda le immagini arrivano subito.",
+      },
+      {
+        title: "Niente più foto «non trovate» per un intoppo della rete",
+        text: "Una foto viene segnalata come mancante solo se manca davvero, dopo un secondo controllo. Se ricolleghi l'unità di rete, tornando nella finestra di Album Flow l'avviso si aggiorna da solo.",
+        where: ["Ricollega"],
+      },
+    ],
+  },
+  {
     version: "0.2.57",
     date: "2026-11-27",
     headline: "Lo stesso album su due PC",

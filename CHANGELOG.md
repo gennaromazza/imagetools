@@ -32,6 +32,14 @@
 
 
 
+## 2026-11-30 - Album Flow 0.2.58
+
+- Corretto: aprendo lo stesso album da due PC non chiede più ogni volta di ricollegare le foto. Quando il disco condiviso ha un nome diverso su ciascun PC (per esempio `E:` su quello che lo condivide e `Z:` o `\\PC\E` sull'altro), Album Flow lo capisce dalla cartella in cui si trova il file del progetto, prova la corrispondenza su un campione di foto e solo se le trova le ricollega tutte da sole. Prima ogni «Ricollega» riscriveva i percorsi nel file e l'altro PC doveva ricollegare di nuovo, all'infinito.
+- Nuovo: la corrispondenza trovata (anche con un «Ricollega» fatto a mano) resta ricordata su quel PC e vale per tutti gli album; non entra mai nel file. Ritrovare le foto non conta come modifica: un album salvato resta «Salvato sul file» e uscendo non chiede di salvare.
+- Migliorato: con le foto su un disco di rete l'album si carica molto più in fretta. Alla prima lettura di una foto pesante (oltre 4 MB) il PC ne tiene una copia locale a 2400 px e da lì ricava miniature e anteprime, invece di riscaricare ogni volta tutto l'originale (circa 20 MB a foto); due richieste della stessa foto leggono il file una volta sola. Su foto reali dal disco condiviso: 3,6 volte meno dati letti dalla rete e circa il 30% più veloce già dalla prima apertura; dalla seconda le immagini arrivano dal disco locale.
+- Corretto: una risposta lenta della rete non fa più comparire foto «non trovate». Una foto conta come mancante solo se due controlli riusciti non la trovano; il controllo procede a piccoli gruppi e, se manca qualcosa, si ripete tornando nella finestra (per esempio dopo aver ricollegato l'unità di rete).
+- Interno: `model/pathRemap.ts` (corrispondenze, campione, archivio locale), `desktop/presence.ts` (controllo dei file), `preview-master-policy.ts` e copia a 2400 px in `native-image-service.ts` (stessa chiave della cache delle anteprime a quella taglia, solo con l'impronta dimensione+data del file); 17 prove in `test:album-flow-network` (nella Dev Console). Schema v2 invariato, nessun canale IPC nuovo.
+
 ## 2026-11-27 - Album Flow 0.2.57
 
 - Nuovo: «Salva sul file» (in alto, accanto a «Esporta»; `Ctrl/⌘+S`) per lavorare sullo stesso album da due PC in rete. Un album aperto da un file `.filex-album.json` con «Apri progetto…» resta collegato a quel file su questo PC; il pallino accanto al pulsante dice se il file è aggiornato, se ci sono modifiche non salvate, se un altro PC l'ha cambiato o se non si raggiunge. Un album non ancora collegato chiede la cartella la prima volta.
