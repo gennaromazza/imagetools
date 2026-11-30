@@ -295,3 +295,51 @@ test("check_album: senza schede lo Stile non si controlla e lo dice", async () =
   await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0), R(1)], right: [R(2)] }] });
   assert.match(textOf(await dispatchAgent(host, "check_album", {})), /Stile: servono le schede \(annotate_photos\) per controllarlo/);
 });
+
+const itemOf = (project: Project, assetIndex: number) => project.spreads.flatMap((spread) => spread.areas.flatMap((area) => area.items)).find((item) => item.assetId === project.assets[assetIndex].id)!;
+
+test("photo: inquadratura, ritorno all'automatica, bordo e lucchetto", async () => {
+  const { host, current } = fakeHost([makeProject(6)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0), R(1)], right: [R(2)] }] });
+  const framed = textOf(await dispatchAgent(host, "photo", { ref: R(0), action: "frame", zoom: 2, cx: 0.4 }));
+  assert.ok(framed.startsWith(`${R(0)} (#1 sx): zoom 2 `), framed);
+  assert.equal(itemOf(current()!, 0).zoom, 2);
+  await dispatchAgent(host, "photo", { ref: R(0), action: "frame", zoom: 40 });
+  assert.equal(itemOf(current()!, 0).zoom, 6, "zoom riportato nei limiti");
+  await dispatchAgent(host, "photo", { ref: R(0), action: "reset" });
+  assert.equal(itemOf(current()!, 0).zoom, 1);
+  assert.match(textOf(await dispatchAgent(host, "photo", { ref: R(1), action: "border", cm: 0.5, color: "#000000" })), /bordo 0[.,]5 cm #000000/);
+  assert.equal(itemOf(current()!, 1).borderCm, 0.5);
+  assert.match(textOf(await dispatchAgent(host, "photo", { ref: R(1), action: "lock", locked: true })), /bloccata/);
+  await assert.rejects(() => dispatchAgent(host, "photo", { ref: R(1), action: "frame", zoom: 2 }), /bloccata/);
+  await assert.rejects(() => dispatchAgent(host, "photo", { ref: R(1), action: "rotate", quarter: 1 }), /sbloccala/);
+  await dispatchAgent(host, "photo", { ref: R(1), action: "lock", locked: false });
+  assert.equal(itemOf(current()!, 1).locked, false);
+});
+
+test("photo: rotazione, foto non impaginata, azione sconosciuta e spread finito", async () => {
+  const { host, current } = fakeHost([makeProject(6)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)], right: [R(2)] }] });
+  const before = current()!.assets[0].rotationDegrees ?? 0;
+  await dispatchAgent(host, "photo", { ref: R(0), action: "rotate", quarter: 1 });
+  assert.equal(current()!.assets[0].rotationDegrees, (before + 90) % 360);
+  await assert.rejects(() => dispatchAgent(host, "photo", { ref: R(4), action: "frame", zoom: 2 }), new RegExp(`La foto ${R(4)} non è impaginata`));
+  await assert.rejects(() => dispatchAgent(host, "photo", { ref: R(0), action: "vola" }), /Azioni di photo: frame, reset, rotate, border, lock, variants, use_variant/);
+  await assert.rejects(() => dispatchAgent(host, "photo", { ref: "NONC'E", action: "reset" }), /Foto sconosciute/);
+  host.commit((project) => ({ ...project, spreads: project.spreads.map((spread) => ({ ...spread, done: true })) }));
+  await assert.rejects(() => dispatchAgent(host, "photo", { ref: R(0), action: "frame", zoom: 2 }), /finito o ha una pagina bloccata/);
+});
+
+test("photo: varianti tra le foto simili; senza analisi chiede l'editor", async () => {
+  const { host, current } = fakeHost([makeProject(6)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0)], right: [R(2)] }] });
+  await assert.rejects(() => dispatchAgent(host, "photo", { ref: R(0), action: "variants" }), /Apri l'album nell'editor per vedere le varianti/);
+  const ids = current()!.assets.map((asset) => asset.id);
+  const group = { id: "g1", photoIds: [ids[0], ids[3], ids[4]], ranked: [ids[3], ids[0], ids[4]], reason: "più nitida" };
+  host.analysis = () => ({ moments: [], momentOf: new Map(), momentById: new Map(), groups: [group], groupOf: new Map(group.photoIds.map((id) => [id, group])), photos: new Map() }) as unknown as ReturnType<AgentHost["analysis"]>;
+  const variants = textOf(await dispatchAgent(host, "photo", { ref: R(0), action: "variants" }));
+  assert.match(variants, new RegExp(`${R(3)}.*${R(4)}`, "s"));
+  await dispatchAgent(host, "photo", { ref: R(0), action: "use_variant", variant: R(3) });
+  assert.equal(current()!.spreads[0].areas[0].items[0].assetId, ids[3]);
+  await assert.rejects(() => dispatchAgent(host, "photo", { ref: R(3), action: "use_variant", variant: R(5) }), /non è una variante/);
+});

@@ -19,6 +19,7 @@ import { importStyleProfile, proposalText, styleProfile, styleRule, useStyleProf
 import { proposeAlbum } from "../story/engine";
 import { applyProposal } from "../story/apply";
 import type { AlbumStyle } from "../style/types";
+import { photoCommand } from "./photo-commands";
 
 /** Disegno di provini e anteprime (JPEG in base64), fatto dal renderer con canvas. */
 export interface AgentImaging {
@@ -280,6 +281,8 @@ Stile: ${style.name}${missing}`);
       const next = change(host, (project) => swapPhoto(project, asString(args.out, "la foto da togliere"), asString(args.in, "la foto da mettere")));
       return text(describeSpreads(next));
     }
+    case "photo":
+      return text(photoCommand(host, args, (updater) => change(host, updater)));
     case "describe_spreads": {
       const from = Math.max(1, asNumber(args.from, 1));
       return text(describeSpreads(requireActive(host), from - 1, Number.isFinite(asNumber(args.count)) ? asNumber(args.count) : undefined, args.details === true));
