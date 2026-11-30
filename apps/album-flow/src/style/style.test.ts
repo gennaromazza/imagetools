@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { sanitizeStyle } from "./sanitize";
 import { BASE_STYLE } from "./base";
 import { migrateLegacyNotes, styleGuideText } from "./guide";
-import { STYLE_STORAGE_KEY, activeStyle, ensurePersonalStyle, exportStyleText, importStyleText, loadStyles, removeStyle, saveStyles, styleOfProject, upsertStyle } from "./store";
+import { STYLE_STORAGE_KEY, activeStyle, ensurePersonalStyle, makeDefaultStyle, withRuleAdded, withRuleRemoved, exportStyleText, importStyleText, loadStyles, removeStyle, saveStyles, styleOfProject, upsertStyle } from "./store";
 import { makeProject } from "../model/fixtures";
 import { parseAlbumProject, serializeAlbumProject } from "../model/portability";
 import { STYLE_FORMAT, STYLE_VERSION, type AlbumStyle } from "./types";
@@ -275,4 +275,25 @@ test("stile attivo: senza progetto o senza scelta vale lo Stile personale", () =
   assert.equal(activeStyle(makeProject(1), [mine, other]).style.id, "mio");
   assert.deepEqual(activeStyle(makeProject(1, { styleId: "altro" }), [mine, other]), { style: other, fallback: false });
   assert.equal(activeStyle(null, []).style.name, "Il mio stile");
+});
+
+test("regole: aggiungere e togliere aggiornano lo Stile senza toccare l'originale", () => {
+  const style = sampleStyle({ rules: [] });
+  const added = withRuleAdded(style, "  Il brindisi con i sorrisi più belli.  ");
+  assert.equal(style.rules.length, 0);
+  assert.equal(added.rules.length, 1);
+  assert.equal(added.rules[0].text, "Il brindisi con i sorrisi più belli.");
+  assert.equal(added.rules[0].source, "told");
+  assert.match(added.rules[0].date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.notEqual(added.updatedAt, style.updatedAt);
+  assert.equal(withRuleAdded(added, "   "), added, "testo vuoto: nessun cambiamento");
+  assert.equal(withRuleAdded(added, "Il brindisi con i sorrisi più belli."), added, "regola già presente");
+  assert.equal(withRuleRemoved(added, added.rules[0].id).rules.length, 0);
+  assert.equal(withRuleRemoved(added, "non-esiste"), added);
+});
+
+test("stile predefinito: lo Stile scelto passa in cima all'archivio", () => {
+  const list = [sampleStyle({ id: "a" }), sampleStyle({ id: "b" }), sampleStyle({ id: "c" })];
+  assert.deepEqual(makeDefaultStyle(list, "c").map((style) => style.id), ["c", "a", "b"]);
+  assert.deepEqual(makeDefaultStyle(list, "zzz").map((style) => style.id), ["a", "b", "c"]);
 });

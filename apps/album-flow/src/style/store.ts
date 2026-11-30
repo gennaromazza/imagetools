@@ -64,6 +64,25 @@ export function activeStyle(project: Project | null, list: readonly AlbumStyle[]
   return project ? styleOfProject(project, own, own[0]) : { style: own[0], fallback: false };
 }
 
+/** Lo Stile scelto diventa il predefinito (il primo dell'archivio), usato dagli album che non ne indicano uno. */
+export function makeDefaultStyle(list: readonly AlbumStyle[], id: string): AlbumStyle[] {
+  const chosen = list.find((entry) => entry.id === id);
+  return chosen ? [chosen, ...list.filter((entry) => entry.id !== id)] : [...list];
+}
+
+/** Una regola detta dal fotografo; testo vuoto o già presente = Stile invariato (stesso oggetto). */
+export function withRuleAdded(style: AlbumStyle, text: string): AlbumStyle {
+  const clean = text.trim();
+  if (!clean || style.rules.some((rule) => rule.text === clean)) return style;
+  const now = new Date();
+  return { ...style, updatedAt: now.toISOString(), rules: [...style.rules, { id: `regola-${now.getTime().toString(36)}`, text: clean, source: "told", date: now.toISOString().slice(0, 10) }] };
+}
+
+export function withRuleRemoved(style: AlbumStyle, ruleId: string): AlbumStyle {
+  if (!style.rules.some((rule) => rule.id === ruleId)) return style;
+  return { ...style, updatedAt: new Date().toISOString(), rules: style.rules.filter((rule) => rule.id !== ruleId) };
+}
+
 export function exportStyleText(style: AlbumStyle): string {
   return `${JSON.stringify(style, null, 2)}\n`;
 }

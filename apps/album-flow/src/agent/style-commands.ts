@@ -1,5 +1,5 @@
 import { styleGuideText } from "../style/guide";
-import { importStyleText } from "../style/store";
+import { importStyleText, withRuleAdded, withRuleRemoved } from "../style/store";
 import type { AlbumStyle } from "../style/types";
 import { AgentError } from "./guards";
 import type { AgentHost } from "./dispatch";
@@ -8,7 +8,6 @@ import type { AgentHost } from "./dispatch";
 
 const styleLine = (style: AlbumStyle, activeId: string) => `${style.id} · ${style.name} · ${style.event}${style.id === activeId ? " (in uso)" : ""}`;
 const rulesText = (style: AlbumStyle) => style.rules.map((rule, index) => `${index + 1}. [${rule.id}] ${rule.text}`).join("\n") || "Nessuna regola.";
-const today = () => new Date().toISOString().slice(0, 10);
 
 function save(host: AgentHost, list: AlbumStyle[]): void {
   if (!host.saveStyles(list)) throw new AgentError("Non riesco a salvare lo Stile in Album Flow.");
@@ -33,13 +32,8 @@ export function styleRule(host: AgentHost, add: string, remove: string): string 
   const activeId = host.style().style.id;
   const target = list.find((entry) => entry.id === activeId);
   if (!target) throw new AgentError("Lo Stile in uso non è nell'archivio di Album Flow: importalo o scegline un altro.");
-  let rules = target.rules;
-  if (remove) {
-    if (!rules.some((rule) => rule.id === remove)) throw new AgentError(`Regola non trovata: ${remove}.`);
-    rules = rules.filter((rule) => rule.id !== remove);
-  }
-  if (add) rules = [...rules, { id: `regola-${Date.now().toString(36)}`, text: add, source: "told", date: today() }];
-  const updated: AlbumStyle = { ...target, rules, updatedAt: new Date().toISOString() };
+  if (remove && !target.rules.some((rule) => rule.id === remove)) throw new AgentError(`Regola non trovata: ${remove}.`);
+  const updated = withRuleAdded(remove ? withRuleRemoved(target, remove) : target, add);
   save(host, list.map((entry) => (entry.id === activeId ? updated : entry)));
   return `Regole di «${updated.name}»:\n${rulesText(updated)}`;
 }

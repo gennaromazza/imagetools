@@ -16,7 +16,8 @@ const NOTES_KEY = "filex.albumFlow.agentStyleNotes";
 
 export const agentEnabledSetting = (): boolean => { try { return localStorage.getItem(ENABLED_KEY) === "1"; } catch { return false; } };
 export const saveAgentEnabledSetting = (on: boolean) => { try { localStorage.setItem(ENABLED_KEY, on ? "1" : "0"); } catch { /* preferenza non salvata */ } };
-export const agentStyleNotes = (): string => { try { return localStorage.getItem(NOTES_KEY) ?? ""; } catch { return ""; } };
+/** Le vecchie «note di stile» (prima dello Stile): si leggono solo per portarle nello Stile personale. */
+const agentStyleNotes = (): string => { try { return localStorage.getItem(NOTES_KEY) ?? ""; } catch { return ""; } };
 const clearAgentStyleNotes = () => { try { localStorage.removeItem(NOTES_KEY); } catch { /* resta: si riprova al prossimo avvio */ } };
 
 /** Al primo avvio crea «Il mio stile» e vi porta le vecchie note di Connetti AI (una volta sola). */
@@ -25,7 +26,6 @@ function prepareStyles(): void {
   const { list } = migrateLegacyNotes(agentStyleNotes(), own, own[0].id);
   if (saveStyles(list)) clearAgentStyleNotes();
 }
-export const saveAgentStyleNotes = (notes: string) => { try { localStorage.setItem(NOTES_KEY, notes); } catch { /* preferenza non salvata */ } };
 
 /** Ciò che l'editor aperto offre al connettore: modifiche annullabili e analisi delle foto simili. */
 export interface WorkspaceAgent {

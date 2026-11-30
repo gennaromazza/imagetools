@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { DesktopAgentClientSetup, DesktopAgentStatus } from "@photo-tools/desktop-contracts";
 import { getDesktop } from "../desktop/api";
-import { agentStyleNotes, saveAgentEnabledSetting, saveAgentStyleNotes } from "../agent/useAgentBridge";
+import { saveAgentEnabledSetting } from "../agent/useAgentBridge";
+import { StylePanel } from "./StylePanel";
 import { Modal, Segmented, Switch } from "./ui";
 
 type Client = "claude-desktop" | "claude-code" | "other";
@@ -48,7 +49,6 @@ export function AgentConnectDialog({ onClose }: { onClose: () => void }) {
   const [setup, setSetup] = useState<DesktopAgentClientSetup | null>(null);
   const [client, setClient] = useState<Client>("claude-desktop");
   const [message, setMessage] = useState<string | null>(null);
-  const [notes, setNotes] = useState(() => agentStyleNotes());
   const enabled = status?.enabled ?? false;
 
   useEffect(() => { void api?.getAgentClientSetup?.().then(setSetup).catch(() => undefined); }, [api]);
@@ -102,11 +102,7 @@ export function AgentConnectDialog({ onClose }: { onClose: () => void }) {
           <ul className="agent-connect__examples">{EXAMPLES.map((example) => <li key={example}>{example}</li>)}</ul>
         </div>
 
-        <label className="field">
-          <span className="field__label">Le mie note di stile</span>
-          <textarea className="agent-connect__notes" rows={5} value={notes} placeholder="Per esempio: una sola pagina di dettagli; niente foto di soli invitati; il brindisi con il sorriso più bello." onChange={(event) => { setNotes(event.target.value); saveAgentStyleNotes(event.target.value); }} />
-          <span className="field__hint">L'AI le legge insieme alla guida di Album Flow prima di impaginare.</span>
-        </label>
+        <StylePanel />
 
         <p className="muted small">Privacy e costi: per scegliere e impaginare, l'AI riceve provini e anteprime delle foto e le invia al suo fornitore. Ogni immagine consuma token del tuo abbonamento o del tuo credito. Le foto originali non vengono mai modificate e ogni modifica all'album si annulla con Ctrl+Z.</p>
       </div>
