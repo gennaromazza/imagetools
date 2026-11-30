@@ -5,6 +5,8 @@ import { sanitizeStyle } from "../style/sanitize";
 import type { AlbumStyle } from "../style/types";
 import { refAt, weddingProject } from "./fixtures";
 import { relationOf, storyPhotos } from "./photos";
+import { allocateSpreads, capScenes, fitRhythm, scenesOf } from "./budget";
+import type { StoryPhoto } from "./types";
 
 const GENNARO_FILE = new URL("../../../../tools/album-ai/stile/gennaro.filex-stile.json", import.meta.url);
 export function gennaro(): AlbumStyle {
@@ -60,4 +62,52 @@ test("foto: un capitolo senza foto «sicure» prende il tempo tra i capitoli vic
   assert.equal(chapterOf("13:50"), "chiesa", "rinfresco sul sagrato");
   assert.equal(chapterOf("20:20"), "ristorante", "arrivo in sala");
   assert.equal(chapterOf("23:00"), "ristorante", "torta");
+});
+
+// ---------------------------------------------------------------------------
+// Scene, tetto per scena, doppie per capitolo, ritmo
+// ---------------------------------------------------------------------------
+
+let counter = 0;
+export function photo(overrides: Partial<StoryPhoto> = {}): StoryPhoto {
+  counter += 1;
+  return { assetId: `p${counter}`, ref: `P${counter}`, time: 0, orientation: "o", aspect: 1.5, moment: "PSO", kind: "R", role: "ritratto", expression: "", notes: "", strength: 3, full: false, subject: "c", mono: false, score: 3, relation: "", mandatory: false, chapterId: "a", ...overrides };
+}
+const MIN = 60_000;
+
+test("budget: una pausa più lunga di 2 minuti apre una scena nuova", () => {
+  const photos = [photo({ time: 0 }), photo({ time: 60_000 }), photo({ time: 60_000 + 3 * MIN }), photo({ time: 60_000 + 3 * MIN + 10_000 })];
+  assert.deepEqual(scenesOf(photos, 120).map((scene) => scene.length), [2, 2]);
+});
+
+test("budget: per scena al più base + foto al minuto, le migliori", () => {
+  const style = gennaro();
+  const scene = Array.from({ length: 20 }, (_, index) => photo({ time: index * 30_000, score: index % 7 }));
+  const kept = capScenes(scene, style, 1);
+  assert.equal(kept.length, Math.round(style.scenes.basePhotos + style.scenes.photosPerMinute * 9.5));
+  assert.ok(kept.every((entry, index) => index === 0 || entry.time >= kept[index - 1].time), "in ordine di tempo");
+  const dropped = scene.filter((entry) => !kept.includes(entry));
+  assert.ok(Math.max(...dropped.map((entry) => entry.score)) <= Math.min(...kept.map((entry) => entry.score)));
+  assert.equal(capScenes(scene, style, 2).length, 20);
+});
+
+test("budget: doppie per capitolo nei limiti, le doppie in più dove ci sono foto forti", () => {
+  const style = gennaro();
+  style.chapters = [
+    { id: "apertura", title: "Apertura", moments: [], spreads: { min: 1, max: 1 } },
+    { id: "a", title: "A", moments: ["PSO"], spreads: { min: 2, max: 4 }, photosPerSpread: 4 },
+    { id: "b", title: "B", moments: ["PSA"], spreads: { min: 2, max: 4 }, photosPerSpread: 4 },
+  ];
+  const perChapter = {
+    a: [...Array.from({ length: 20 }, () => photo({ strength: 4 })), ...Array.from({ length: 10 }, () => photo({ strength: 3 }))],
+    b: Array.from({ length: 6 }, () => photo({ strength: 3, chapterId: "b" })),
+  };
+  assert.deepEqual(allocateSpreads(style, perChapter, {}, 6, 8), { a: 5, b: 2 });
+  assert.deepEqual(allocateSpreads(style, { a: [], b: [] }, {}, 6, 8), { a: 2, b: 2 });
+});
+
+test("budget: il ritmo si riduce se le foto non bastano, le doppie leggere restano", () => {
+  assert.deepEqual(fitRhythm([5, 6, 2, 4], 12), [3, 3, 2, 4]);
+  assert.deepEqual(fitRhythm([3, 3], 2), [3, 3]);
+  assert.deepEqual(fitRhythm([5, 4], 20), [5, 4]);
 });
