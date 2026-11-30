@@ -158,6 +158,15 @@ function validateProject(value: unknown): asserts value is AlbumProjectV2 {
 
   if (p.coverAssetId !== undefined && (typeof p.coverAssetId !== "string" || !assetIds.has(p.coverAssetId))) fail("La copertina usa una foto che non esiste nella libreria.");
   if (p.styleId !== undefined) text(p.styleId, "styleId");
+  if (p.agentProposal !== undefined) {
+    const proposal = record(p.agentProposal, "agentProposal");
+    text(proposal.styleId, "agentProposal.styleId");
+    text(proposal.createdAt, "agentProposal.createdAt");
+    for (const spread of list(proposal.spreads, "agentProposal.spreads")) {
+      const pages = record(spread, "agentProposal.spreads[]");
+      for (const page of ["left", "right", "full"]) if (pages[page] !== undefined) list(pages[page], `agentProposal.spreads[].${page}`).forEach((id) => text(id, `agentProposal.spreads[].${page}[]`));
+    }
+  }
 
   if (p.similarity !== undefined) {
     const similarity = record(p.similarity, "similarity");

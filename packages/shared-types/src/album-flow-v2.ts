@@ -283,4 +283,12 @@ export interface AlbumProjectV2 {
   similarity?: AlbumSimilarityOverrides;
   /** Stile del fotografo usato dal connettore AI; assente = Stile di base. */
   styleId?: string;
+  /** L'ultima proposta del motore del racconto applicata (id delle foto per pagina): serve a imparare dalle correzioni del fotografo. */
+  agentProposal?: AlbumAgentProposal;
+}
+
+export interface AlbumAgentProposal {
+  styleId: string;
+  createdAt: string;
+  spreads: Array<{ left?: string[]; right?: string[]; full?: string[] }>;
 }

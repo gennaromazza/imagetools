@@ -24,6 +24,7 @@ import { insertPhrase, replaceWithPhrase, suggestStoryForSpread } from "./story"
 import { analyzeLibrary, cycleAlternative } from "./similar";
 import { detachPhoto, joinPhotos, separatePhotos } from "./similarityOverrides";
 import { applyAlbumPlan, swapPhoto } from "../agent/plan";
+import { applyProposal } from "../story/apply";
 import { refOf } from "../agent/refs";
 
 /**
@@ -332,7 +333,8 @@ const OPERATIONS: Operation[] = [
   { name: "cornice davanti o dietro", run: (p, r) => { const entry = maybe(r, itemsOf(p)); return entry ? reorderFrame(p, entry.item.id, r() < 0.5 ? "front" : "back") : p; } },
   { name: "correzione colore di una foto", run: (p, r) => { const asset = maybe(r, p.assets); const v = () => (r() - 0.5) * 240; return asset ? setColorAdjust(p, [asset.id], r() < 0.25 ? undefined : { brightness: v(), contrast: v(), saturation: v(), temperature: v(), tint: v() }) : p; } },
   // Connettore AI: piano d'impaginazione, ritocco di uno spread e scambio di foto come li manda l'AI.
-  { name: "piano dell'AI", run: (p, r) => { const refs = [...refOf(p).entries()].filter(([id]) => !assetUsage(p).has(id)).map(([, ref]) => ref); if (refs.length === 0) return p; const take = refs.slice(0, 1 + Math.floor(r() * Math.min(6, refs.length))); const half = Math.ceil(take.length / 2); const spread = r() < 0.3 ? { full: take, hero: [pick(r, take)] } : { left: take.slice(0, half), right: take.slice(half) }; return applyAlbumPlan(p, { spreads: [spread], at: Math.floor(r() * (p.spreads.length + 1)) }); } },
+  { name: "proposta del motore del racconto", run: (p, r) => { const refs = [...refOf(p).entries()].filter(([id]) => !assetUsage(p).has(id)).map(([, ref]) => ref); if (refs.length < 2) return p; const take = refs.slice(0, 2 + Math.floor(r() * Math.min(4, refs.length - 1))); const spread = r() < 0.3 ? { full: take, fill: [] as Array<"left" | "right" | "full"> } : { left: take.slice(0, 1), right: take.slice(1), fill: ["left"] as Array<"left" | "right" | "full"> }; return applyProposal(p, { styleId: "fuzz", spreads: [{ chapterId: "fuzz", ...spread, reason: "fuzz", time: 0 }], leftOut: [], warnings: [] }, r() < 0.1); } },
+  { name: "piano dell'AI", run:(p, r) => { const refs = [...refOf(p).entries()].filter(([id]) => !assetUsage(p).has(id)).map(([, ref]) => ref); if (refs.length === 0) return p; const take = refs.slice(0, 1 + Math.floor(r() * Math.min(6, refs.length))); const half = Math.ceil(take.length / 2); const spread = r() < 0.3 ? { full: take, hero: [pick(r, take)] } : { left: take.slice(0, half), right: take.slice(half) }; return applyAlbumPlan(p, { spreads: [spread], at: Math.floor(r() * (p.spreads.length + 1)) }); } },
   { name: "scambio di foto dell'AI", run: (p, r) => { const used = [...assetUsage(p).keys()]; const free = p.assets.filter((asset) => !assetUsage(p).has(asset.id)); const locked = new Set(itemsOf(p).filter((entry) => entry.item.locked).map((entry) => entry.item.assetId)); const out = used.filter((id) => !locked.has(id)); if (out.length === 0 || free.length === 0) return p; const refs = refOf(p); return swapPhoto(p, refs.get(pick(r, out))!, refs.get(pick(r, free).id)!); } },
   { name: "riempi spread", run: (p, r) => { const spread = maybe(r, p.spreads); return spread ? fillSpread(p, spread.id, 1 + Math.floor(r() * 4)) : p; } },
   // Foto simili e momenti: correzioni ai gruppi, varianti nella cella, Auto Build e riempimento con l'analisi della libreria.

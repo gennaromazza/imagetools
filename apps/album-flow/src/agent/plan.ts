@@ -10,7 +10,8 @@ import { AgentError, checkRevision, isProtectedSpread, refuseProtected, spreadAt
 
 export { AgentError, isProtectedSpread, spreadRevision };
 
-export interface PlanSpread { left?: string[]; right?: string[]; full?: string[]; hero?: string[] }
+/** `fill`: pagine da costruire in «riempi» (le altre seguono lo stile dell'album). */
+export interface PlanSpread { left?: string[]; right?: string[]; full?: string[]; hero?: string[]; fill?: Array<"left" | "right" | "full"> }
 export interface AlbumPlan { spreads: PlanSpread[]; replace?: boolean; at?: number }
 
 // Genera uno spread dal plan
@@ -46,11 +47,14 @@ export function buildSpread(project: Project, plan: PlanSpread): AlbumSpread {
   const split = full ? "full" : "half";
   const rect = pageRect(project, split);
   // A foto intere si sceglie la disposizione con meno bianco; con «Riempi» decide il motore sul ritaglio, come Auto Build.
-  const fitMode = project.settings.defaultStyle.mode;
-  const area = (refs: string[]) => fitMode === "fit"
-    ? fittedArea(project, getAssets(refs), rect, getHero(refs))
-    : buildArea(project, getAssets(refs), rect, { heroAssetId: getHero(refs), heroLargest: true, fitMode });
-  const areas: AlbumArea[] = full ? [area(full)] : [left, right].map((refs) => (refs?.length ? area(refs) : createArea(project.settings.defaultStyle)));
+  const modeOf = (page: "left" | "right" | "full") => (plan.fill?.includes(page) ? "fill" as const : project.settings.defaultStyle.mode);
+  const area = (refs: string[], page: "left" | "right" | "full") => {
+    const fitMode = modeOf(page);
+    return fitMode === "fit"
+      ? fittedArea(project, getAssets(refs), rect, getHero(refs))
+      : buildArea(project, getAssets(refs), rect, { heroAssetId: getHero(refs), heroLargest: true, fitMode });
+  };
+  const areas: AlbumArea[] = full ? [area(full, "full")] : ([[left, "left"], [right, "right"]] as const).map(([refs, page]) => (refs?.length ? area(refs, page) : createArea(project.settings.defaultStyle)));
 
   return { id: newId("spread"), split, linked: false, areas };
 }

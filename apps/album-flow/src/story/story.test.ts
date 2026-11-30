@@ -9,6 +9,10 @@ import { allocateSpreads, capScenes, fitRhythm, scenesOf } from "./budget";
 import { fixedSheetsFor, slotMatches } from "./fixed";
 import { cutSpreads, pagesFor, selectUnits } from "./paginate";
 import { proposeAlbum } from "./engine";
+import { applyProposal } from "./apply";
+import { assertProjectInvariants } from "../model/fixtures";
+import { refOf } from "../agent/refs";
+import { parseAlbumProject, serializeAlbumProject } from "../model/portability";
 import type { StoryPhoto } from "./types";
 
 const GENNARO_FILE = new URL("../../../../tools/album-ai/stile/gennaro.filex-stile.json", import.meta.url);
@@ -280,4 +284,57 @@ test("fogli fissi: le parole valgono solo per i ruoli indicati", () => {
   assert.equal(slotMatches(photo({ role: "rito", expression: "sposi seduti" }), slot), true);
   const result = sanitizeStyle({ ...gennaro(), fixedSheets: [{ id: "x", title: "X", chapter: "chiesa", anchor: { at: "start" }, group: slot }] });
   assert.ok(result.ok && result.style.fixedSheets[0].group?.wordRoles?.[0] === "rito");
+});
+
+// ---------------------------------------------------------------------------
+// Applicare la proposta
+// ---------------------------------------------------------------------------
+
+test("applicare: pagine giuste, riempi sulla foto sola, inquadratura sul soggetto, proposta conservata", () => {
+  const project = weddingProject();
+  const style = smallGennaro();
+  const proposal = proposeAlbum(project, style);
+  const built = applyProposal(project, proposal, false);
+  assertProjectInvariants(built, "proposta applicata");
+  assert.equal(built.spreads.length, proposal.spreads.length);
+  const refs = refOf(built);
+  const names = (spreadIndex: number, areaIndex: number) => built.spreads[spreadIndex].areas[areaIndex].items.map((item) => refs.get(item.assetId));
+  proposal.spreads.forEach((spread, index) => {
+    if (spread.full) assert.deepEqual(names(index, 0).sort(), [...spread.full].sort());
+    else {
+      assert.deepEqual(names(index, 0).sort(), [...(spread.left ?? [])].sort());
+      assert.deepEqual(names(index, 1).sort(), [...(spread.right ?? [])].sort());
+    }
+    built.spreads[index].areas.forEach((area, areaIndex) => {
+      if (area.items.length === 0) return;
+      const page = spread.full ? "full" : areaIndex === 0 ? "left" : "right";
+      assert.equal(area.style.mode, spread.fill.includes(page) ? "fill" : built.settings.defaultStyle.mode, `${spread.reason} ${page}`);
+    });
+  });
+  const filled = built.spreads.flatMap((spread) => spread.areas.filter((area) => area.style.mode === "fill" && area.items.length === 1).map((area) => area.items[0]));
+  const subjectOf = new Map(built.assets.map((asset) => [asset.id, asset.agentNote?.subject]));
+  const right = filled.find((item) => subjectOf.get(item.assetId) === "dx");
+  if (right) assert.equal(right.cx, 0.65);
+  const left = filled.find((item) => subjectOf.get(item.assetId) === "sx");
+  if (left) assert.equal(left.cx, 0.35);
+  assert.ok(right || left, "almeno una foto inquadrata sul soggetto");
+  const saved = parseAlbumProject(serializeAlbumProject(built)).agentProposal!;
+  assert.equal(saved.styleId, style.id);
+  assert.equal(saved.spreads.length, proposal.spreads.length);
+  assert.ok(saved.spreads.flatMap((spread) => [...(spread.left ?? []), ...(spread.right ?? []), ...(spread.full ?? [])]).every((id) => built.assets.some((asset) => asset.id === id)));
+});
+
+test("applicare: con replace restano gli spread protetti", () => {
+  const project = weddingProject();
+  const style = smallGennaro();
+  const first = applyProposal(project, proposeAlbum(project, style), false);
+  const locked = { ...first, spreads: first.spreads.map((spread, index) => (index === 2 ? { ...spread, done: true } : spread)) };
+  const kept = locked.spreads[2];
+  const free = { ...locked, assets: locked.assets };
+  const again = applyProposal(free, { ...proposeAlbum(project, style), spreads: proposeAlbum(project, style).spreads.filter((spread) => {
+    const ids = new Set(kept.areas.flatMap((area) => area.items.map((item) => refOf(locked).get(item.assetId))));
+    return ![...(spread.left ?? []), ...(spread.right ?? []), ...(spread.full ?? [])].some((ref) => ids.has(ref));
+  }) }, true);
+  assert.ok(again.spreads.some((spread) => spread.id === kept.id), "lo spread finito resta");
+  assertProjectInvariants(again, "replace");
 });
