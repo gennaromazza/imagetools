@@ -20,6 +20,8 @@ import { proposeAlbum } from "../story/engine";
 import { applyProposal } from "../story/apply";
 import type { AlbumStyle } from "../style/types";
 import { photoCommand } from "./photo-commands";
+import { spreadCommand } from "./spread-commands";
+import type { AreaTemplate } from "@photo-tools/shared-types";
 
 /** Disegno di provini e anteprime (JPEG in base64), fatto dal renderer con canvas. */
 export interface AgentImaging {
@@ -45,6 +47,8 @@ export interface AgentHost {
   styles(): AlbumStyle[];
   /** Salva l'archivio; false se non si può (spazio pieno o bloccato). */
   saveStyles(list: readonly AlbumStyle[]): boolean;
+  /** I modelli di layout salvati dal fotografo («Salva come template»). */
+  templates(): AreaTemplate[];
   /** Foto di una cartella (con sottocartelle), già completate con misure e ora di scatto. Solo lettura. */
   scanFolder(path: string): Promise<ImportCandidate[]>;
   readProjectFile(path: string): Promise<string | null>;
@@ -283,6 +287,8 @@ Stile: ${style.name}${missing}`);
     }
     case "photo":
       return text(photoCommand(host, args, (updater) => change(host, updater)));
+    case "spread":
+      return text(spreadCommand(host, args, (updater) => change(host, updater)));
     case "describe_spreads": {
       const from = Math.max(1, asNumber(args.from, 1));
       return text(describeSpreads(requireActive(host), from - 1, Number.isFinite(asNumber(args.count)) ? asNumber(args.count) : undefined, args.details === true));

@@ -6,6 +6,7 @@ import { restoreEmbeddedMedia } from "../model/mediaStore";
 import { readEmbeddedMedia, serializeAlbumProject } from "../model/portability";
 import type { Project } from "../model/project";
 import type { LibraryAnalysis } from "../model/similar";
+import { loadTemplates } from "../model/templates";
 import { dispatchAgent, type AgentHost } from "./dispatch";
 import { createAgentImaging } from "./imaging";
 import { migrateLegacyNotes } from "../style/guide";
@@ -92,6 +93,7 @@ export function useAgentBridge(options: AgentBridgeOptions): (agent: WorkspaceAg
       },
       styles: () => ensurePersonalStyle(loadStyles()),
       saveStyles,
+      templates: loadTemplates,
       scanFolder: async (path) => {
         const scan = await scanDroppedPaths([path]);
         return enrichCandidates(scan.candidates, null);

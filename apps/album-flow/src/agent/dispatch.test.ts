@@ -46,6 +46,7 @@ function fakeHost(projects: Project[], activeId: string | null = projects[0]?.pr
     style: () => styleState,
     styles: () => styles.list,
     saveStyles: (next) => { styles.list = [...next]; return true; },
+    templates: () => [],
     scanFolder: async (): Promise<ImportCandidate[]> => [
       { fileName: "A001.jpg", absolutePath: "E:\\Lavoro\\A001.jpg", folder: "Lavoro", width: 6000, height: 4000, captureTimeMs: 1 },
       { fileName: "A002.jpg", absolutePath: "E:\\Lavoro\\Chiesa\\A002.jpg", folder: "Lavoro/Chiesa", width: 4000, height: 6000, captureTimeMs: 2 },
@@ -342,4 +343,57 @@ test("photo: varianti tra le foto simili; senza analisi chiede l'editor", async 
   await dispatchAgent(host, "photo", { ref: R(0), action: "use_variant", variant: R(3) });
   assert.equal(current()!.spreads[0].areas[0].items[0].assetId, ids[3]);
   await assert.rejects(() => dispatchAgent(host, "photo", { ref: R(3), action: "use_variant", variant: R(5) }), /non è una variante/);
+});
+
+const rev = (project: Project, index: number) => spreadRevision(project.spreads[index]);
+
+test("spread: divisione, scambio delle pagine, duplica e specchia", async () => {
+  const { host, current } = fakeHost([makeProject(8)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0), R(1)], right: [R(2)] }] });
+  const full = textOf(await dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "split", mode: "full" }));
+  assert.equal(current()!.spreads[0].split, "full");
+  assert.match(full, /^#1 rev=\S+ \| intero/);
+  await assert.rejects(() => dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "mirror", page: "left", axis: "horizontal" }), /foglio intero: usa page «full»/);
+  await dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "split", mode: "half" });
+  const leftBefore = current()!.spreads[0].areas[0].items.map((item) => item.assetId);
+  const rightBefore = current()!.spreads[0].areas[1].items.map((item) => item.assetId);
+  await dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "swap_pages" });
+  assert.deepEqual(current()!.spreads[0].areas[0].items.map((item) => item.assetId), rightBefore);
+  assert.deepEqual(current()!.spreads[0].areas[1].items.map((item) => item.assetId), leftBefore);
+  await dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "duplicate" });
+  assert.equal(current()!.spreads.length, 2);
+  const layoutBefore = JSON.stringify(current()!.spreads[0].areas[1].layout);
+  await dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "mirror", page: "right", axis: "horizontal" });
+  assert.notEqual(JSON.stringify(current()!.spreads[0].areas[1].layout), layoutBefore);
+  await assert.rejects(() => dispatchAgent(host, "spread", { index: 1, revision: "vecchia", action: "duplicate" }), /Lo spread è cambiato: rileggi con describe_spreads/);
+  await assert.rejects(() => dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "salta" }), /Azioni di spread: split, swap_pages/);
+});
+
+test("spread: finito e lucchetto proteggono; Mescola rifiutata", async () => {
+  const { host, current } = fakeHost([makeProject(8)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0), R(1), R(3)], right: [R(2)] }] });
+  const seed = current()!.spreads[0].areas[0].seed;
+  await dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "shuffle", page: "left" });
+  assert.notEqual(current()!.spreads[0].areas[0].seed, seed, "Mescola cambia il layout");
+  await dispatchAgent(host, "spread", { index: 1, action: "done", done: true });
+  assert.equal(current()!.spreads[0].done, true);
+  await assert.rejects(() => dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "shuffle", page: "left" }), /finito o ha una pagina bloccata/);
+  await dispatchAgent(host, "spread", { index: 1, action: "done", done: false });
+  await dispatchAgent(host, "spread", { index: 1, action: "lock", scope: "all", locked: true });
+  assert.ok(current()!.spreads[0].areas.every((area) => area.locked));
+  await assert.rejects(() => dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "split", mode: "full" }), /finito o ha una pagina bloccata/);
+  await dispatchAgent(host, "spread", { index: 1, action: "done", done: true });
+  assert.equal(current()!.spreads[0].done, true, "done funziona anche con le pagine bloccate");
+});
+
+test("spread: preferiti e modelli del fotografo", async () => {
+  const { host, current } = fakeHost([makeProject(8)]);
+  await dispatchAgent(host, "build_album", { spreads: [{ left: [R(0), R(1)], right: [R(2)] }, { left: [R(3), R(4)], right: [R(5)] }] });
+  await dispatchAgent(host, "spread", { index: 1, revision: rev(current()!, 0), action: "save_favorite", page: "left", name: "Coppia" });
+  const listed = textOf(await dispatchAgent(host, "spread", { index: 2, action: "templates", page: "left" }));
+  const id = /(\S+) · Coppia/.exec(listed)?.[1];
+  assert.ok(id, listed);
+  await dispatchAgent(host, "spread", { index: 2, revision: rev(current()!, 1), action: "apply_template", page: "left", id });
+  assert.equal(JSON.stringify(current()!.spreads[1].areas[0].layout).replace(/"itemId":"[^"]+"/g, ""), JSON.stringify(current()!.spreads[0].areas[0].layout).replace(/"itemId":"[^"]+"/g, ""));
+  await assert.rejects(() => dispatchAgent(host, "spread", { index: 2, revision: rev(current()!, 1), action: "apply_template", page: "left", id: "nessuno" }), /Modello nessuno non trovato/);
 });

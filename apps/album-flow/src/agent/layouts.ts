@@ -110,12 +110,12 @@ function pickFitted(project: Project, assets: readonly AlbumAssetV2[], rect: Rec
   return { style, items, picked };
 }
 
-/** Indice dell'area chiamata per nome; errore se lo spread non è fatto così. */
-function areaNamed(spread: AlbumSpread, index: number, page: PageName): number {
+/** Indice dell'area chiamata per nome; errore se lo spread non è fatto così (o, con `requireItems`, se la pagina è vuota). */
+export function areaNamed(spread: AlbumSpread, index: number, page: PageName, requireItems = true): number {
   const full = spread.split === "full";
   if (full !== (page === "full")) throw new AgentError(full ? `Lo spread ${index + 1} è a foglio intero: usa page «full».` : `Lo spread ${index + 1} ha due pagine: usa page «left» o «right».`);
   const areaIndex = page === "right" ? 1 : 0;
-  if (!spread.areas[areaIndex]?.items.length) throw new AgentError(`La pagina indicata dello spread ${index + 1} è vuota.`);
+  if (requireItems && !spread.areas[areaIndex]?.items.length) throw new AgentError(`La pagina indicata dello spread ${index + 1} è vuota.`);
   return areaIndex;
 }
 
