@@ -1,4 +1,5 @@
 import type { SpreadBackground, SpreadBackgroundScope, SpreadGraphicOverlay, SpreadOverlay, SpreadTextOverlay, TextStyleSpec } from "@photo-tools/shared-types";
+import { fillEventDate } from "./eventDate";
 import { newId } from "./ids";
 import { mapSpread, findSpread, type Project } from "./project";
 import { spreadSizeMm } from "../engine/geometry";
@@ -66,6 +67,8 @@ export interface NewTextOptions {
   backdrop?: string;
   /** Mantiene il colore dello stile (corretto per leggersi sullo sfondo) invece di quello provvisorio. */
   keepColor?: boolean;
+  /** Data dell'evento («YYYY-MM-DD»): sostituisce le date d'esempio del template, nel loro formato. */
+  eventDate?: string;
 }
 
 /** Aggiunge un testo sopra le foto. Restituisce il progetto e l'identificativo del nuovo elemento (null se rifiutato). */
@@ -89,7 +92,7 @@ export function addTextOverlay(project: Project, spreadId: string, options: NewT
     w: round(width),
     rotation: 0,
     z: topZ(current) + 1,
-    text: cleanText(options.text ?? preset.sample).slice(0, TEXT_LIMITS.textLength),
+    text: cleanText(options.text ?? (options.eventDate ? fillEventDate(preset.sample, options.eventDate) : preset.sample)).slice(0, TEXT_LIMITS.textLength),
     ...(options.styleName ?? preset.name ? { styleName: options.styleName ?? preset.name } : {}),
     ...(options.groupId ? { groupId: options.groupId } : {}),
   };
@@ -157,7 +160,8 @@ export function addTextStack(project: Project, spreadId: string, options: NewTex
   const preset = textPreset(options.presetId ?? "body");
   const found = findSpread(project, spreadId);
   if (!preset.stack || preset.stack.length < 2 || options.text !== undefined || options.style || !found) return addTextOverlay(project, spreadId, options);
-  const made = addTextParts(project, spreadId, preset.stack, { width: options.width ?? preset.width, at: options.at, backdrop: options.backdrop, mainPresetId: preset.id });
+  const parts = options.eventDate ? preset.stack.map((part) => ({ ...part, text: fillEventDate(part.text, options.eventDate!) })) : preset.stack;
+  const made = addTextParts(project, spreadId, parts, { width: options.width ?? preset.width, at: options.at, backdrop: options.backdrop, mainPresetId: preset.id });
   if (made.overlayIds.length === 0) return { project, overlayId: null };
   return { project: made.project, overlayId: made.mainId ?? made.overlayIds[made.overlayIds.length - 1] };
 }

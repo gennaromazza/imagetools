@@ -1,5 +1,6 @@
 import type { AlbumAssetV2 } from "@photo-tools/shared-types";
 import type { Project } from "./project";
+import { textPreset } from "./typography";
 
 /**
  * Data dell'evento: indizi indipendenti (giorni di scatto EXIF, nome della cartella, date dei file) e date scritte nei testi.
@@ -359,6 +360,12 @@ export function fixTextDate(project: Project, mismatch: Pick<DateMismatch, "spre
 export function ignoreDateMismatch(project: Project, key: string): Project {
   const current = project.eventDateIgnored ?? [];
   return current.includes(key) ? project : { ...project, eventDateIgnored: [...current, key] };
+}
+
+/** Il template (o lo stile) contiene una data d'esempio da sostituire con quella dell'evento. */
+export function templateHasDate(presetId: string): boolean {
+  const preset = textPreset(presetId);
+  return (preset.stack?.map((part) => part.text) ?? [preset.sample]).some((text) => findDates(text).length > 0);
 }
 
 /** Imposta (o toglie, con null) la data dell'evento. */

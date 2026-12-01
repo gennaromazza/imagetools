@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AlbumAssetV2 } from "@photo-tools/shared-types";
-import { addTextOverlay } from "./design";
+import { addTextOverlay, addTextStack } from "./design";
+import { parseAlbumProject, serializeAlbumProject } from "./portability";
+import { preflightReport } from "./preflight";
 import { makeAsset, makeProject } from "./fixtures";
 import { createSpread, type Project } from "./project";
 import {
@@ -12,6 +14,8 @@ import {
   folderDay,
   formatEventDay,
   ignoreDateMismatch,
+  setEventDate,
+  templateHasDate,
   textDateMismatches,
 } from "./eventDate";
 
@@ -211,4 +215,50 @@ test("«Correggi» cambia solo la data nel testo giusto", () => {
   assert.equal(fixed.spreads[0].id, spreadId);
   assert.equal(textDateMismatches(fixed).length, 1);
   assert.equal(ids.length, 2);
+});
+
+// ---------------------------------------------------------------- template, preflight, file del progetto
+
+test("un template con data si inserisce con la data dell'evento nel suo formato", () => {
+  let project = makeProject(2);
+  const spread = createSpread(project);
+  project = { ...project, spreads: [spread] };
+  const made = addTextStack(project, spread.id, { presetId: "cover-nomi", eventDate: "2027-05-02" });
+  const texts = made.project.spreads[0].overlays!.map((o) => (o.kind === "text" ? o.text : ""));
+  assert.deepEqual(texts, ["Elena & Marco", "2 maggio 2027", "Villa Adriana · Roma"]);
+  const single = addTextStack(project, spread.id, { presetId: "det-data", eventDate: "2027-05-02" });
+  assert.ok(single.project.spreads[0].overlays!.some((o) => o.kind === "text" && o.text === "02.05.2027"));
+  const plain = addTextStack(project, spread.id, { presetId: "cover-nomi" });
+  assert.ok(plain.project.spreads[0].overlays!.some((o) => o.kind === "text" && o.text === "26 settembre 2026"), "senza data resta l'esempio");
+  assert.equal(templateHasDate("cover-nomi"), true);
+  assert.equal(templateHasDate("quote-scelta"), false);
+});
+
+test("il controllo prima dell'export avvisa delle date sbagliate senza bloccare", () => {
+  const { project } = withTexts(["26 settembre 2025"], { eventDate: "2026-09-26" });
+  const dated = preflightReport(project).issues.filter((issue) => issue.message.includes("data"));
+  assert.equal(dated.length, 1);
+  assert.equal(dated[0].level, "warning");
+  assert.equal(dated[0].spreadIndex, 0);
+  assert.match(dated[0].message, /26 settembre 2025.*26 settembre 2026/);
+  const [mismatch] = textDateMismatches(project);
+  assert.equal(preflightReport(ignoreDateMismatch(project, mismatch.key)).issues.filter((issue) => issue.message.includes("data")).length, 0);
+});
+
+test("il file del progetto conserva data e avvisi ignorati e rifiuta valori rovinati", () => {
+  const { project } = withTexts(["26 settembre 2025"], { eventDate: "2026-09-26", eventDateIgnored: ["x|26 settembre 2025"] });
+  const reopened = parseAlbumProject(serializeAlbumProject(project));
+  assert.equal(reopened.eventDate, "2026-09-26");
+  assert.deepEqual(reopened.eventDateIgnored, ["x|26 settembre 2025"]);
+  const old = parseAlbumProject(serializeAlbumProject(makeProject(2)));
+  assert.equal(old.eventDate, undefined);
+  assert.throws(() => parseAlbumProject(serializeAlbumProject({ ...project, eventDate: "2026-02-30" })));
+  assert.throws(() => parseAlbumProject(serializeAlbumProject({ ...project, eventDateIgnored: [3 as unknown as string] })));
+});
+
+test("setEventDate accetta solo giorni veri e con null toglie la data", () => {
+  const project = makeProject(1);
+  assert.equal(setEventDate(project, "2026-09-26").eventDate, "2026-09-26");
+  assert.equal(setEventDate(project, "2026-13-01").eventDate, undefined);
+  assert.equal("eventDate" in setEventDate({ ...project, eventDate: "2026-09-26" }, null), false);
 });

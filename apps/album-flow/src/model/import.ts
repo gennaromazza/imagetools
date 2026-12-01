@@ -12,6 +12,8 @@ export interface ImportCandidate {
   width?: number;
   height?: number;
   captureTimeMs?: number | null;
+  /** Modello della fotocamera letto dall'EXIF (solo app desktop). */
+  cameraModel?: string | null;
   rating?: number;
   /** Anteprima temporanea (blob) usata solo senza app desktop. */
   previewUrl?: string;
@@ -87,6 +89,7 @@ export function assetFromCandidate(candidate: ImportCandidate, manualOrder: numb
     ...(candidate.size !== undefined ? { size: candidate.size } : {}),
     ...(candidate.lastModified !== undefined ? { createdAt: candidate.lastModified } : {}),
     ...(typeof candidate.captureTimeMs === "number" ? { captureTimeMs: candidate.captureTimeMs } : {}),
+    ...(candidate.cameraModel ? { cameraModel: candidate.cameraModel } : {}),
     rating: Math.max(0, Math.min(5, Math.round(candidate.rating ?? 0))),
     ...(candidate.rating !== undefined ? { selectorRating: Math.max(0, Math.min(5, Math.round(candidate.rating))) } : {}),
     manualOrder,

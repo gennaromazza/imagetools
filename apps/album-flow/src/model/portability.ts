@@ -165,6 +165,14 @@ function validateProject(value: unknown): asserts value is AlbumProjectV2 {
     }
   }
 
+  if (p.eventDate !== undefined) {
+    const day = text(p.eventDate, "eventDate");
+    const [year, month, date] = day.split("-").map(Number);
+    const parsed = new Date(year, month - 1, date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== date) fail("La data dell'evento non è un giorno valido.");
+  }
+  if (p.eventDateIgnored !== undefined) for (const key of list(p.eventDateIgnored, "eventDateIgnored")) text(key, "eventDateIgnored[]");
+
   const labelIds = new Set<string>();
   for (const raw of list(p.labels, "labels")) {
     const label = record(raw, "labels[]");

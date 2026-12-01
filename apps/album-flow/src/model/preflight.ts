@@ -1,6 +1,7 @@
 import type { SpreadTextOverlay } from "@photo-tools/shared-types";
 import { crossesFold, spreadSizeMm } from "../engine/geometry";
 import { MIN_CELL_MM } from "./defaults";
+import { textDateMismatches } from "./eventDate";
 import { duplicatedAssetIds, unusedAssets } from "./library";
 import { placeItem } from "./placement";
 import { areaGeometry, assetMap, hasFreeLayout, placementStyle, type Project } from "./project";
@@ -134,6 +135,11 @@ export function preflightReport(project: Project, analysis?: LibraryAnalysis): P
       }
     });
   });
+
+  // Una data diversa da quella dell'evento (es. l'esempio del template rimasto) è un avviso, mai un blocco: può essere voluta.
+  for (const mismatch of textDateMismatches(project)) {
+    issues.push({ level: "warning", message: `Spread ${mismatch.spreadIndex + 1}: il testo ha la data «${mismatch.raw}», ma la data dell'evento è «${mismatch.replacement}».`, spreadIndex: mismatch.spreadIndex });
+  }
 
   if (analysis) issues.push(...similarityIssues(project, analysis));
 

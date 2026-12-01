@@ -128,6 +128,7 @@ export async function enrichCandidates(
       for (const candidate of result.slice(offset, offset + 60)) {
         const reading = byPath.get(candidate.absolutePath!);
         if (reading && typeof reading.captureTimeMs === "number") candidate.captureTimeMs = reading.captureTimeMs;
+        if (reading?.cameraModel) candidate.cameraModel = reading.cameraModel.trim();
       }
       onProgress?.("ora di scatto", Math.min(offset + 60, total), total);
     }
