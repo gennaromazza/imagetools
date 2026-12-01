@@ -32,6 +32,13 @@
 
 
 
+## 2026-12-01 - Album Flow 0.2.59
+
+- Corretto: su una pagina automatica, trascinando le maniglie del ritaglio (doppio clic sulla foto) la pagina non diventa più «Disposizione libera». Il riquadro disegnato diventa il nuovo formato della foto, come scegliendolo dal menu Forma, e le altre foto della pagina si adattano da sole; si continua a vedere la stessa parte della foto.
+- Migliorato: con «Riempi lo spazio» la maniglia in alto o in basso cambia l'altezza e si adatta la foto sopra o sotto; la maniglia laterale cambia la larghezza e si adatta la foto accanto. Prima veniva sempre allargata la foto vicina, anche trascinando il lato alto.
+- Invariato: sulle pagine già libere la cornice si sposta e la foto resta ferma, come prima. Non compare più l'avviso «la pagina ora è libera».
+- Interno: `cropFrameTo` in `model/freeCrop.ts` distingue pagina automatica e libera; `fitShapedCells` accetta il lato preferito (`ShapeAxisPreference`); nuove prove in `freeCrop.test.ts` e nel fuzz di `scenarios.test.ts`. Schema v2 invariato.
+
 ## 2026-11-30 - Album Flow 0.2.58
 
 - Corretto: aprendo lo stesso album da due PC non chiede più ogni volta di ricollegare le foto. Quando il disco condiviso ha un nome diverso su ciascun PC (per esempio `E:` su quello che lo condivide e `Z:` o `\\PC\E` sull'altro), Album Flow lo capisce dalla cartella in cui si trova il file del progetto, prova la corrispondenza su un campione di foto e solo se le trova le ricollega tutte da sole. Prima ogni «Ricollega» riscriveva i percorsi nel file e l'altro PC doveva ricollegare di nuovo, all'infinito.

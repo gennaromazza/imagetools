@@ -770,6 +770,10 @@
       "Nuovo: pulsante «Simili» nella barra della libreria per attivare o disattivare il raggruppamento in un clic.",
       "Nuovo: nella vista grande (Spazio) Backspace aggiunge all'elenco tutte le foto simili del gruppo, restando sulla foto mostrata; un secondo Backspace le nasconde."
     ],
+    "0.2.59": [
+      "Corretto: su una pagina automatica le maniglie del ritaglio (doppio clic sulla foto) cambiano il formato della foto e le altre foto si adattano da sole; la pagina non diventa più libera.",
+      "Migliorato: con «Riempi lo spazio» la maniglia in alto o in basso adatta la foto sopra o sotto, quella laterale la foto accanto."
+    ],
     "0.2.58": [
       "Corretto: aprendo lo stesso album da due PC le foto si ritrovano da sole anche se il disco condiviso ha una lettera diversa (es. E: e Z:); non serve più ricollegarle a ogni apertura.",
       "Migliorato: con le foto su un disco di rete ogni foto si legge una volta sola; miniature e anteprime escono da una copia locale, e l'album si carica molto più in fretta.",

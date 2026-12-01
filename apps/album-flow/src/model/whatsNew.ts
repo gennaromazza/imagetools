@@ -21,6 +21,23 @@ export interface WhatsNewRelease {
 /** Dal più recente al più vecchio. */
 export const WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: "0.2.59",
+    date: "2026-12-01",
+    headline: "Le maniglie del ritaglio cambiano il formato, la pagina resta automatica",
+    items: [
+      {
+        title: "Cambi il formato e le altre foto si adattano",
+        text: "Fai doppio clic su una foto e trascina le maniglie: il riquadro che disegni diventa il nuovo formato della foto e le altre foto della pagina si sistemano da sole, come quando scegli una forma dal menu. La pagina non passa più alla disposizione libera, quindi non devi riallineare niente a mano.",
+        where: ["Doppio clic sulla foto", "Ritaglia e sposta nello slot"],
+      },
+      {
+        title: "Con «Riempi» si adatta la foto giusta",
+        text: "Trascinando il lato alto o basso cambia l'altezza e si adatta la foto sopra o sotto; trascinando un lato cambia la larghezza e si adatta la foto accanto. Sulle pagine già libere tutto resta come prima.",
+        where: ["Riempi lo spazio"],
+      },
+    ],
+  },
+  {
     version: "0.2.58",
     date: "2026-11-30",
     headline: "Due PC senza ricollegare, e più veloce in rete",
