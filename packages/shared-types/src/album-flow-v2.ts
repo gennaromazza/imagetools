@@ -218,6 +218,8 @@ export interface AlbumAssetV2 extends ImageAsset {
   selectionOrder?: number;
   /** Ora di scatto in millisecondi (EXIF), se nota. */
   captureTimeMs?: number;
+  /** Modello della fotocamera (EXIF), se noto: serve a riconoscere un orologio sfasato di un giorno. */
+  cameraModel?: string;
   /** Posizione manuale nella libreria (usata con ordinamento "manual"). */
   manualOrder?: number;
   albumTags?: AlbumAssetTag[];
@@ -262,4 +264,8 @@ export interface AlbumProjectV2 {
   settings: AlbumProjectSettingsV2;
   /** Correzioni ai gruppi di foto simili; assente = nessuna correzione (i gruppi sono quelli calcolati). */
   similarity?: AlbumSimilarityOverrides;
+  /** Giorno dell'evento («YYYY-MM-DD»), scelto fra i giorni delle foto: compila i template con data e controlla le date nei testi. Assente = non ancora scelto. */
+  eventDate?: string;
+  /** Date nei testi che il fotografo ha lasciato di proposito («Va bene così»): chiavi «idTesto|data scritta». */
+  eventDateIgnored?: string[];
 }
