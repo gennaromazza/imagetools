@@ -1025,3 +1025,20 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 @media (max-width: 1600px) { .filesave__state { display: none; } }
 /* Finestre strette (1100–1400 px): i pulsanti secondari della barra in alto restano solo icona, il nome è nel suggerimento. */
 @media (max-width: 1400px) { .topbar .topbar__label { display: none; } }
+
+/* Data dell'evento: riquadro nella scheda Testo e scelta fra i giorni delle foto. */
+.event-date { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.event-date__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.event-date__day { font-size: 13px; }
+.event-date__hint { margin: 0; color: var(--accent-bright); }
+.event-date__issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.event-date__issue { display: grid; gap: 6px; padding: 8px; border-radius: 8px; background: var(--bg-hover); }
+.event-date__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.event-date__choices { display: grid; gap: 8px; min-width: min(560px, 80vw); }
+.event-date__choice { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.event-date__choice.is-on { border-color: var(--accent-bright); background: var(--bg-hover); }
+.event-date__text { display: grid; gap: 2px; }
+.event-date__thumbs { display: flex; gap: 4px; }
+.event-date__thumb { width: 52px; height: 40px; border-radius: 4px; overflow: hidden; background: var(--bg-hover); }
+.event-date__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.event-date__other { width: auto; }

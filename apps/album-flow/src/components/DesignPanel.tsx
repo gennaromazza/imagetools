@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { AlbumProjectV2, AlbumSpread, SpreadBackground, SpreadBackgroundScope, SpreadOverlay, SpreadTextOverlay, TextStyleSpec } from "@photo-tools/shared-types";
 import { BUILTIN_BACKGROUNDS, builtinDataUrl } from "../model/builtinMedia";
+import { fillEventDate } from "../model/eventDate";
 import { backgroundsOf, groupMembers, overlaysOf, textInsertionPoint, type BackgroundChoice, type NewGraphicOptions, type NewTextOptions, type OverlayPatch } from "../model/design";
 import { addPhrase, loadPhrases, loadSavedStyles, phraseGroups, removePhrase, removeSavedStyle, savePhrases, saveSavedStyles, updatePhrase, upsertSavedStyle, type Phrase, type SavedTextStyle } from "../model/designLibrary";
 import { importMediaFile, listMedia, mediaVersion, removeMedia, subscribeMedia, type MediaKind, type MediaRecord } from "../model/mediaStore";
@@ -385,7 +386,7 @@ function ScaleControls({ spread, selected, extraIds, actions }: { spread: AlbumS
   );
 }
 
-function TextTab({ spread, selected, extraIds, actions, savedStyles, onSaveStyle, onSavePhrase, textRef, insertAt, two, areaIndex }: { two: boolean; areaIndex: number; spread: AlbumSpread; selected: SpreadOverlay | undefined; extraIds: readonly string[]; actions: DesignActions; savedStyles: SavedTextStyle[]; onSaveStyle: (name: string, style: TextStyleSpec) => void; onSavePhrase: (text: string) => void; textRef: React.RefObject<HTMLTextAreaElement | null>; insertAt: { x: number; y: number } }) {
+function TextTab({ spread, selected, extraIds, actions, savedStyles, onSaveStyle, onSavePhrase, textRef, insertAt, two, areaIndex, dateBox, eventDate }: { dateBox?: ReactNode; eventDate?: string; two: boolean; areaIndex: number; spread: AlbumSpread; selected: SpreadOverlay | undefined; extraIds: readonly string[]; actions: DesignActions; savedStyles: SavedTextStyle[]; onSaveStyle: (name: string, style: TextStyleSpec) => void; onSavePhrase: (text: string) => void; textRef: React.RefObject<HTMLTextAreaElement | null>; insertAt: { x: number; y: number } }) {
   const count = overlaysOf(spread).length;
   useEffect(() => { installFonts(); void loadFonts(TEXT_PRESETS.map((preset) => preset.style.font)); }, []);
   return (
@@ -406,6 +407,8 @@ function TextTab({ spread, selected, extraIds, actions, savedStyles, onSaveStyle
           <div className="design__section"><button type="button" className="btn btn--sm" onClick={() => actions.select(null)}>Fatto: torna agli stili</button></div>
         </>
       ) : (
+        <>
+        {dateBox}
         <div className="design__section">
           <InsertTarget two={two} areaIndex={areaIndex} actions={actions} />
           <p className="small muted">Scegli uno stile per aggiungere un testo allo spread. Poi trascinalo, ridimensionalo e cambia il carattere. {count ? `Su questo spread ci sono ${count} elementi: clic per modificarli.` : ""}</p>
@@ -417,7 +420,8 @@ function TextTab({ spread, selected, extraIds, actions, savedStyles, onSaveStyle
               <button key={preset.id} type="button" className="design__preset" onClick={() => actions.addText({ presetId: preset.id, at: insertAt })} title={preset.use}>
                 <small className="design__preset-label">{preset.name}{preset.stack ? ` · ${preset.stack.length} testi` : ""}</small>
                 {/* L'anteprima è proprio ciò che verrà inserito: tutti i pezzi, ciascuno nel suo carattere. */}
-                {(preset.stack ?? [{ presetId: preset.id, text: preset.sample }]).map((part, index) => {
+                {(preset.stack ?? [{ presetId: preset.id, text: preset.sample }]).map((stackPart, index) => {
+                  const part = eventDate ? { ...stackPart, text: fillEventDate(stackPart.text, eventDate) } : stackPart;
                   const spec = { ...textPreset(part.presetId).style, ...part.style };
                   return <span key={index} className="design__preset-name" style={{ fontFamily: fontStack(spec.font), fontWeight: nearestFace(spec.font, spec.weight, spec.italic).weight, fontStyle: spec.italic ? "italic" : "normal", textTransform: spec.uppercase ? "uppercase" : "none", letterSpacing: `${Math.min(spec.trackingEm, 0.2)}em`, textAlign: spec.align === "justify" ? "left" : spec.align, fontSize: `${Math.min(24, Math.max(9, spec.sizePt * 0.45))}px`, lineHeight: spec.lineHeight }}>{part.text}</span>;
                 })}
@@ -434,6 +438,7 @@ function TextTab({ spread, selected, extraIds, actions, savedStyles, onSaveStyle
             </>
           ) : null}
         </div>
+        </>
       )}
     </>
   );
@@ -558,7 +563,8 @@ function GraphicsTab({ actions, insertAt }: { actions: DesignActions; insertAt: 
 // ---------------------------------------------------------------------------
 
 /** «Personalizza»: sfondi a immagine, testi in stile rivista e il tuo archivio di frasi, stili e grafiche. */
-export function DesignPanel({ project, spread, two, areaIndex, tab, onTab, selectedOverlayId, extraOverlayIds, focusSignal, actions, onClose }: {
+export function DesignPanel({ project, spread, two, areaIndex, tab, onTab, selectedOverlayId, extraOverlayIds, focusSignal, actions, onClose, dateBox }: {
+  dateBox?: ReactNode;
   project: AlbumProjectV2;
   spread: AlbumSpread;
   two: boolean;
@@ -610,7 +616,7 @@ export function DesignPanel({ project, spread, two, areaIndex, tab, onTab, selec
       <div className="layouts__body design__body">
         {tab === "backgrounds" ? <BackgroundsTab spread={spread} two={two} actions={actions} /> : null}
         {tab === "text" ? (
-          <TextTab spread={spread} selected={selected} extraIds={extraOverlayIds} actions={designActions} savedStyles={savedStyles} textRef={textRef} insertAt={insertAt} two={two} areaIndex={areaIndex}
+          <TextTab spread={spread} selected={selected} extraIds={extraOverlayIds} actions={designActions} savedStyles={savedStyles} textRef={textRef} insertAt={insertAt} two={two} areaIndex={areaIndex} dateBox={dateBox} eventDate={project.eventDate}
             onSaveStyle={(name, style) => { setSavedStyles(upsertSavedStyle(savedStyles, name, style)); actions.notify(`Stile «${name.trim()}» salvato.`); }}
             onSavePhrase={(text) => { if (!text.trim()) return; setPhrases(addPhrase(phrases, text)); actions.notify("Frase aggiunta al tuo archivio."); }} />
         ) : null}

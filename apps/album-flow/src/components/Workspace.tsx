@@ -54,6 +54,8 @@ import { insertPhrase, insertStory, planAlbumStories, proposalFromUnit, replaceW
 import { storyById } from "../model/storyLibrary";
 import { addGraphicOverlay, addTextOverlay, addTextStack, duplicateOverlay, orderOverlay, groupOverlays, moveOverlayGroup, removeOverlay, scaleOverlays, setAlbumBackground, setSpreadBackground, ungroupOverlay, updateOverlay, updateSpreadBackground } from "../model/design";
 import { IconButton } from "./ui";
+import { EventDateBox, EventDateDialog } from "./EventDate";
+import { eventDateClues, fixTextDate, formatEventDay, ignoreDateMismatch, setEventDate, templateHasDate, textDateMismatches, type EventDateClues, type IsoDay } from "../model/eventDate";
 import { useStableCallbacks } from "../hooks/useStableCallbacks";
 import { useSimilarity } from "../hooks/useSimilarity";
 import { addAlternatives, addAlternativesRefusal, chooseAlternative, cycleAlternative, spreadAlternatives, suggestForSpread, type CellAlternatives, type SpreadSuggestion } from "../model/similar";
@@ -147,6 +149,8 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   const [designOpen, setDesignOpen] = useState(false);
   const [designTab, setDesignTab] = useState<DesignTab>("text");
   const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
+  /** Scelta della data dell'evento: aperta da «Cambia» o inserendo un template con data quando le foto hanno più giorni. */
+  const [dateDialog, setDateDialog] = useState<{ clues: EventDateClues; pending?: { options: Parameters<DesignActions["addText"]>[0]; behavior?: { stay?: boolean } } } | null>(null);
   const [focusSignal, setFocusSignal] = useState(0);
   // Elementi selezionati insieme al principale (Maiusc o Ctrl+clic), per agganciarli.
   const [extraOverlayIds, setExtraOverlayIds] = useState<string[]>([]);
@@ -826,15 +830,29 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   }), [commit, edit, editMany, goTo, index, notify, project, rate, selectedItemId, spread, spreadId, storeTemplates, tagMany, templates, viewItem]);
 
   // ------------------------------------------------------------- sfondi, testi e grafiche
+  /** Inserisce un testo; con `newDay` imposta nello stesso passo (un solo «Annulla») anche la data dell'evento. */
+  const placeText = useCallback((options: Parameters<DesignActions["addText"]>[0], behavior?: { stay?: boolean }, newDay?: IsoDay) => {
+    if (!spreadId) return;
+    let created: string | null = null;
+    commit((p) => { const made = addTextStack(newDay ? setEventDate(p, newDay) : p, spreadId, options); created = made.overlayId; return made.project; });
+    if (!created) { notify("Su questo spread ci sono già troppi elementi."); return; }
+    setSelectedOverlayId(created); setSelectedItemId(null); setCropMode(false);
+    // Dalla «Libreria» si resta dove si è: si inseriscono più frasi di fila senza tornare a cercarle.
+    if (!behavior?.stay) { setDesignTab("text"); setFocusSignal((value) => value + 1); }
+  }, [commit, notify, spreadId]);
+
   const designActions: DesignActions = useMemo(() => ({
     addText: (options, behavior) => {
       if (!spreadId) return;
-      let created: string | null = null;
-      commit((p) => { const made = addTextStack(p, spreadId, options); created = made.overlayId; return made.project; });
-      if (!created) { notify("Su questo spread ci sono già troppi elementi."); return; }
-      setSelectedOverlayId(created); setSelectedItemId(null); setCropMode(false);
-      // Dalla «Libreria» si resta dove si è: si inseriscono più frasi di fila senza tornare a cercarle.
-      if (!behavior?.stay) { setDesignTab("text"); setFocusSignal((value) => value + 1); }
+      const current = historyRef.current.present;
+      // Un template con data riceve la data dell'evento; se non è ancora scelta e le foto hanno più giorni, decide il fotografo.
+      const needsDate = Boolean(options.presetId) && options.text === undefined && !options.style && templateHasDate(options.presetId ?? "");
+      if (!needsDate) { placeText(options, behavior); return; }
+      if (current.eventDate) { placeText({ ...options, eventDate: current.eventDate }, behavior); return; }
+      const clues = eventDateClues(current);
+      if (!clues.clear || !clues.suggested) { setDateDialog({ clues, pending: { options, behavior } }); return; }
+      placeText({ ...options, eventDate: clues.suggested }, behavior, clues.suggested);
+      notify(`Data dell'evento: ${formatEventDay(clues.suggested)}, dalle foto. Puoi cambiarla dal riquadro «Data dell'evento».`);
     },
     addTextBelow: (overlayId, options) => {
       if (!spreadId) return;
@@ -905,7 +923,18 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
     setArea: (areaIndex) => { setActiveArea(areaIndex); },
     removeOverlays: (overlayIds) => { commit((p) => overlayIds.reduce((current, id) => removeOverlay(current, spreadId, id), p)); setSelectedOverlayId(null); },
     notify,
-  }), [commit, notify, spreadId]);
+  }), [commit, notify, placeText, spreadId]);
+  const dateMismatches = useMemo(() => textDateMismatches(project), [project]);
+  const dateBox = (
+    <EventDateBox
+      project={project}
+      mismatches={dateMismatches}
+      onOpen={() => setDateDialog({ clues: eventDateClues(historyRef.current.present) })}
+      onFix={(mismatch) => { commit((p) => fixTextDate(p, mismatch)); notify(`Scritto «${mismatch.replacement}» al posto di «${mismatch.raw}».`, true); }}
+      onShow={(mismatch) => { goTo(mismatch.spreadIndex); setSelectedOverlayId(mismatch.overlayId); setDesignTab("text"); }}
+      onIgnore={(mismatch) => commit((p) => ignoreDateMismatch(p, mismatch.key))}
+    />
+  );
   const designHandlers = useMemo(() => ({
     selectedId: selectedOverlayId,
     extraIds: extraOverlayIds,
@@ -1238,7 +1267,7 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
           templates={templates}
           alternatives={alternatives}
           actions={actions}
-          design={{ open: designOpen, tab: designTab, focusSignal, selectedOverlayId, extraOverlayIds, actions: designActions, handlers: designHandlers, onToggle: () => { setDesignOpen((on) => { if (on) setSelectedOverlayId(null); return !on; }); }, onTab: setDesignTab }}
+          design={{ open: designOpen, tab: designTab, focusSignal, selectedOverlayId, extraOverlayIds, actions: designActions, handlers: designHandlers, dateBox, onToggle: () => { setDesignOpen((on) => { if (on) setSelectedOverlayId(null); return !on; }); }, onTab: setDesignTab }}
         />
       ) : (
         <main className="stage stage--empty" aria-label="Area di lavoro">
@@ -1342,6 +1371,20 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
           }}
           onDuplicate={(i) => commit((p) => duplicateSpread(p, p.spreads[i].id))}
           onRemove={(i) => { commit((p) => removeSpread(p, p.spreads[i].id)); notify(`Spread ${i + 1} eliminato.`, true); }}
+        />
+      ) : null}
+      {dateDialog ? (
+        <EventDateDialog
+          project={project}
+          clues={dateDialog.clues}
+          inserting={Boolean(dateDialog.pending)}
+          onClose={() => setDateDialog(null)}
+          onChoose={(day) => {
+            const pending = dateDialog.pending;
+            setDateDialog(null);
+            if (pending) placeText({ ...pending.options, eventDate: day }, pending.behavior, day);
+            else { commit((p) => setEventDate(p, day)); notify(`Data dell'evento: ${formatEventDay(day)}.`, true); }
+          }}
         />
       ) : null}
       {dialog === "autobuild" ? <AutoBuildDialog project={project} analysis={analysis} templateCount={templates.length} onClose={() => setDialog(null)} onRun={runAutoBuild} /> : null}

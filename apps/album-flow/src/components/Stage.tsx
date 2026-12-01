@@ -156,6 +156,8 @@ export interface StageProps {
     handlers: DesignHandlers;
     onToggle: () => void;
     onTab: (tab: DesignTab) => void;
+    /** Riquadro «Data dell'evento» mostrato in cima alla scheda Testo. */
+    dateBox?: ReactNode;
   };
 }
 
@@ -641,6 +643,7 @@ export function Stage({ project, spread, spreadIndex, assets, activeArea, select
             extraOverlayIds={design.extraOverlayIds}
             focusSignal={design.focusSignal}
             actions={design.actions}
+            dateBox={design.dateBox}
             onClose={design.onToggle}
           />
         ) : null}
