@@ -1034,11 +1034,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .event-date__issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .event-date__issue { display: grid; gap: 6px; padding: 8px; border-radius: 8px; background: var(--bg-hover); }
 .event-date__actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.event-date__choices { display: grid; gap: 8px; min-width: min(560px, 80vw); }
+.event-date__choices { display: grid; gap: 8px; }
 .event-date__choice { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 .event-date__choice.is-on { border-color: var(--accent-bright); background: var(--bg-hover); }
 .event-date__text { display: grid; gap: 2px; }
 .event-date__thumbs { display: flex; gap: 4px; }
-.event-date__thumb { width: 52px; height: 40px; border-radius: 4px; overflow: hidden; background: var(--bg-hover); }
+.event-date__thumb { width: 46px; height: 36px; border-radius: 4px; overflow: hidden; background: var(--bg-hover); }
 .event-date__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .event-date__other { width: auto; }

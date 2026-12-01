@@ -78,6 +78,7 @@ export function EventDateDialog({ project, clues, inserting, onChoose, onClose }
   return (
     <Modal
       title="Quale giorno è l'evento?"
+      wide
       subtitle={clues.candidates.length > 1 ? "Le foto hanno più date (un'anteprima, la prova trucco, un orologio sbagliato): scegli quella da scrivere nell'album." : "Album Flow la scrive nei template con data e controlla le date dei testi."}
       onClose={onClose}
       footer={(
