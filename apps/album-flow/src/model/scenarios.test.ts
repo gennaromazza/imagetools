@@ -8,7 +8,8 @@ import { DEFAULT_AUTO_BUILD, autoBuildAlbum, fillSpread } from "./autobuild";
 import { applyTemplate, matchTemplates, reorderFrame, sanitizeTemplate, setFrame } from "./templates";
 import { alignFrames, distributeFrames, duplicateFrames, nudgeFrames } from "./freeGroup";
 import { applyChapterPreset, assignAssets, BUILTIN_CHAPTER_PRESETS, createChapter, moveChapter, removeChapter } from "./chapters";
-import { overlaysOf } from "./design";
+import { addTextStack, overlaysOf } from "./design";
+import { fixTextDate, ignoreDateMismatch, setEventDate, textDateMismatches } from "./eventDate";
 import { assertProjectInvariants, makeProject } from "./fixtures";
 import { setColorAdjust } from "./colorOps";
 import { cropFrameTo, visibleFrame } from "./freeCrop";
@@ -337,6 +338,10 @@ const OPERATIONS: Operation[] = [
   { name: "scorri le varianti simili", run: (p, r) => { const entry = maybe(r, itemsOf(p)); return entry ? cycleAlternative(p, analyzeLibrary(p), entry.item.id, r() < 0.5 ? 1 : -1) : p; } },
   { name: "auto build con simili e momenti", run: (p, r) => (r() < 0.3 || unusedAssets(p).length ? autoBuildAlbum(p, { ...DEFAULT_AUTO_BUILD, scope: r() < 0.3 ? "all" : "unused" }, analyzeLibrary(p)) : p) },
   { name: "riempi con i momenti", run: (p, r) => { const spread = maybe(r, p.spreads); return spread ? fillSpread(p, spread.id, 1 + Math.floor(r() * 4), analyzeLibrary(p)) : p; } },
+  // Data dell'evento: scelta (o tolta), template con data, «Correggi» e «Va bene così» sulle date dei testi.
+  { name: "data dell'evento", run: (p, r) => setEventDate(p, r() < 0.2 ? null : `202${5 + Math.floor(r() * 3)}-0${1 + Math.floor(r() * 9)}-${10 + Math.floor(r() * 18)}`) },
+  { name: "template con data", run: (p, r) => { const spread = maybe(r, p.spreads); return spread ? addTextStack(p, spread.id, { presetId: pick(r, ["cover-nomi", "det-data", "quote-sempre", "end-firma", "cover-minimale"]), ...(p.eventDate ? { eventDate: p.eventDate } : {}) }).project : p; } },
+  { name: "correggi o lascia una data", run: (p, r) => { const mismatch = maybe(r, textDateMismatches(p)); return mismatch ? (r() < 0.6 ? fixTextDate(p, mismatch) : ignoreDateMismatch(p, mismatch.key)) : p; } },
   { name: "segna finito", run: (p, r) => { const spread = maybe(r, p.spreads); return spread ? setSpreadDone(p, spread.id, r() < 0.5) : p; } },
   { name: "foto in uno spread nuovo", run: (p, r) => { const entry = maybe(r, itemsOf(p)); return entry && p.spreads.length < 60 ? moveToNewSpread(p, Math.floor(r() * (p.spreads.length + 1)), { kind: "item", itemId: entry.item.id }).project : p; } },
   { name: "foto su un altro spread", run: (p, r) => { const entry = maybe(r, itemsOf(p)); const spread = maybe(r, p.spreads); return entry && spread ? moveToSpread(p, spread.id, { kind: "item", itemId: entry.item.id }) : p; } },

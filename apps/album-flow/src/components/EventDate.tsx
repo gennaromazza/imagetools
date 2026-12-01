@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { AlbumAssetV2 } from "@photo-tools/shared-types";
 import { useAssetSrc } from "../hooks/useAssetSrc";
+import { useNewFeature } from "../hooks/useNewFeature";
 import { findDates, formatEventDay, type DateMismatch, type DayCandidate, type EventDateClues, type IsoDay } from "../model/eventDate";
 import type { Project } from "../model/project";
 import { Modal } from "./ui";
@@ -18,9 +19,10 @@ export function EventDateBox({ project, mismatches, onOpen, onFix, onShow, onIgn
   onIgnore: (mismatch: DateMismatch) => void;
 }) {
   const datedTexts = useMemo(() => !project.eventDate && project.spreads.some((spread) => (spread.overlays ?? []).some((overlay) => overlay.kind === "text" && findDates(overlay.text).length > 0)), [project.eventDate, project.spreads]);
+  const feature = useNewFeature("data-evento");
   return (
-    <div className="design__section event-date" aria-label="Data dell'evento">
-      <h4>Data dell'evento</h4>
+    <div className="design__section event-date" aria-label="Data dell'evento" onClick={feature.markSeen}>
+      <h4>Data dell'evento{feature.isNew ? <span className="design__new"> · novità</span> : null}</h4>
       <div className="event-date__row">
         {project.eventDate
           ? <strong className="event-date__day">{capitalize(formatEventDay(project.eventDate))}</strong>
