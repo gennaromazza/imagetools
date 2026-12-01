@@ -32,6 +32,15 @@
 
 
 
+## 2026-12-01 - Album Flow 0.2.60
+
+- Nuovo: riquadro «Data dell'evento» nella scheda Testo. Album Flow raccoglie i giorni dalle date di scatto, dal nome della cartella e (solo se mancano gli EXIF) dalle date dei file; le foto fra mezzanotte e le 5 contano come il giorno prima. Con più giorni si apre «Quale giorno è l'evento?», con numero di foto, orari e tre miniature per giorno, l'indicazione «come la cartella» e il sospetto di una fotocamera con l'orologio avanti o indietro di un giorno; «Un'altra data…» accetta un giorno scritto a mano (anni 1900-2100).
+- Nuovo: i template con data (es. «Nomi e data») ricevono la data dell'evento nel loro formato: «26 settembre 2026», «26.09.2026», «Primavera 2026», giorno della settimana compreso. Se la data non è scelta e le foto hanno più giorni, Album Flow la chiede prima di inserire il template.
+- Nuovo: le date dei testi diverse da quella dell'evento compaiono nel riquadro con «Correggi» (riscrive nello stesso formato), «Mostra» e «Va bene così», e come avviso non bloccante nel controllo prima dell'export. Le date lontane più di due anni dall'evento non vengono controllate.
+- Nuovo: controllo ortografico italiano nei campi di testo della finestra di Album Flow, con suggerimenti (al massimo cinque), «Aggiungi al dizionario» e le voci di modifica al tasto destro. Usa il correttore del sistema operativo; è spento nei campi di numeri, colori, ricerca e nei nomi utente dei social. Sottolinea i testi mentre si scrivono o si modificano.
+- Sito: nuova pagina «Testi senza errori e la data giusta» (`website/strumenti/album-flow/testi-e-date/`), collegata dalla pagina di Album Flow e nelle sitemap.
+- Interno: `model/eventDate.ts` (indizi, date nei testi, correzione), campi facoltativi `eventDate`, `eventDateIgnored` del progetto e `cameraModel` delle foto nello schema v2 (i progetti precedenti si aprono come prima); menu del tasto destro in `apps/filex-desktop/src/edit-context-menu.ts`, attivo solo per Album Flow. Nuovi test `test:album-flow-event-date` e `test:album-flow-spellcheck` nella Dev Console e nel gate, tre operazioni sulla data nel fuzz di `scenarios.test.ts`.
+
 ## 2026-12-01 - Album Flow 0.2.59
 
 - Corretto: su una pagina automatica, trascinando le maniglie del ritaglio (doppio clic sulla foto) la pagina non diventa più «Disposizione libera». Il riquadro disegnato diventa il nuovo formato della foto, come scegliendolo dal menu Forma, e le altre foto della pagina si adattano da sole; si continua a vedere la stessa parte della foto.

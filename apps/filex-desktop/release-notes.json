@@ -770,6 +770,11 @@
       "Nuovo: pulsante «Simili» nella barra della libreria per attivare o disattivare il raggruppamento in un clic.",
       "Nuovo: nella vista grande (Spazio) Backspace aggiunge all'elenco tutte le foto simili del gruppo, restando sulla foto mostrata; un secondo Backspace le nasconde."
     ],
+    "0.2.60": [
+      "Nuovo: riquadro «Data dell'evento» nella scheda Testo: Album Flow trova i giorni delle foto (anteprime, prova trucco, orologio sbagliato) e scegli tu quello giusto.",
+      "Nuovo: i template con data scrivono da soli la data dell'evento nel loro formato; una data diversa in un testo si corregge con «Correggi».",
+      "Nuovo: correttore ortografico italiano nei testi, con i suggerimenti e «Aggiungi al dizionario» al tasto destro."
+    ],
     "0.2.59": [
       "Corretto: su una pagina automatica le maniglie del ritaglio (doppio clic sulla foto) cambiano il formato della foto e le altre foto si adattano da sole; la pagina non diventa più libera.",
       "Migliorato: con «Riempi lo spazio» la maniglia in alto o in basso adatta la foto sopra o sotto, quella laterale la foto accanto."

@@ -21,6 +21,33 @@ export interface WhatsNewRelease {
 /** Dal più recente al più vecchio. */
 export const WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: "0.2.60",
+    date: "2026-12-01",
+    headline: "La data dell'evento dalle foto e il correttore ortografico italiano",
+    items: [
+      {
+        title: "Scegli la data dell'evento fra i giorni delle foto",
+        text: "Nella scheda Testo c'è il riquadro «Data dell'evento». Album Flow guarda le date di scatto, il nome della cartella e le date dei file: se trova più giorni (un'anteprima, la prova trucco, una fotocamera con l'orologio sbagliato) te li mostra con qualche foto d'esempio e scegli tu quello giusto.",
+        where: ["Data dell'evento", "Scegli la data", "Cambia"],
+      },
+      {
+        title: "I template con data la scrivono da soli",
+        text: "Inserendo un template con data, come «Nomi e data», il testo riceve la data dell'evento nel formato del template: «5 giugno 2026», «05.06.2026», «Primavera 2026».",
+        where: ["Nomi e data"],
+      },
+      {
+        title: "Ti avvisa se un testo ha una data diversa",
+        text: "Se in un testo dell'album c'è una data che non coincide con quella dell'evento, il riquadro la segnala: «Correggi» la riscrive nello stesso formato, «Mostra» ti porta allo spread, «Va bene così» toglie l'avviso. L'avviso compare anche nel controllo prima dell'export, senza bloccarlo.",
+        where: ["Correggi", "Mostra", "Va bene così"],
+      },
+      {
+        title: "Correttore ortografico italiano",
+        text: "Mentre scrivi un testo le parole sbagliate si sottolineano in rosso. Con il tasto destro scegli la correzione o aggiungi la parola al dizionario, utile per i nomi degli sposi e dei luoghi.",
+        where: ["Tasto destro sulla parola", "Aggiungi al dizionario"],
+      },
+    ],
+  },
+  {
     version: "0.2.59",
     date: "2026-12-01",
     headline: "Le maniglie del ritaglio cambiano il formato, la pagina resta automatica",

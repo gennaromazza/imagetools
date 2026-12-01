@@ -101,6 +101,24 @@ for (const sitemap of ["sitemap.xml", "sitemap-filex-suite.xml"]) {
   assert.ok(readFileSync(join(root, "website", sitemap), "utf8").includes("/strumenti/album-flow/due-pc/"), `la pagina sui due PC manca in ${sitemap}`);
 }
 assert.ok(readFileSync(join(root, "website", "strumenti", "album-flow", "index.html"), "utf8").includes("due-pc/index.html"), "la pagina di Album Flow deve rimandare a quella sui due PC");
+// Pagina del sito su ortografia e data dell'evento: esiste, è coerente, nomina i pulsanti veri e non rimanda a file mancanti.
+const textDatesPath = join(root, "website", "strumenti", "album-flow", "testi-e-date");
+assert.ok(existsSync(join(textDatesPath, "index.html")), "pagina del sito su testi e date assente");
+const textDates = readFileSync(join(textDatesPath, "index.html"), "utf8");
+assert.ok(textDates.includes('rel="canonical" href="https://filexsuite.com/strumenti/album-flow/testi-e-date/"'), "canonical della pagina su testi e date errato");
+for (const label of ["Data dell'evento", "Quale giorno è l'evento?", "Un'altra data…", "Correggi", "Mostra", "Va bene così", "Aggiungi al dizionario", "FileX All Access", "Specifiche tecniche"]) {
+  assert.ok(textDates.includes(label), `la pagina su testi e date deve nominare «${label}»`);
+  if (!["FileX All Access", "Specifiche tecniche", "Aggiungi al dizionario"].includes(label)) assert.ok(src("components/EventDate.tsx").includes(label), `«${label}» citato dal sito non esiste più in EventDate.tsx`);
+}
+for (const block of textDates.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(block[1]);
+for (const reference of textDates.matchAll(/(?:src|href)="((?:\.\.\/)+[^"#]*)"/g)) {
+  const target = join(textDatesPath, reference[1]);
+  assert.ok(existsSync(target) || existsSync(join(target, "index.html")), `la pagina su testi e date rimanda a un file che non c'è: ${reference[1]}`);
+}
+for (const sitemap of ["sitemap.xml", "sitemap-filex-suite.xml"]) {
+  assert.ok(readFileSync(join(root, "website", sitemap), "utf8").includes("/strumenti/album-flow/testi-e-date/"), `la pagina su testi e date manca in ${sitemap}`);
+}
+assert.ok(readFileSync(join(root, "website", "strumenti", "album-flow", "index.html"), "utf8").includes("testi-e-date/index.html"), "la pagina di Album Flow deve rimandare a quella su testi e date");
 // Gesti sulle pagine libere e varianti simili: i pezzi dell'interfaccia esistono e sono collegati.
 assert.ok(src("engine/arrange.ts").includes("export function gapMeasures") && src("model/freeGroup.ts").includes("export function duplicateFrames") && src("components/AlignBar.tsx").includes("Distribuisci"), "gesti di gruppo delle pagine libere assenti");
 assert.ok(src("components/AlternativesStrip.tsx").includes("onPreview") && src("components/SpreadView.tsx").includes("AlternativesStrip"), "striscia delle varianti simili sullo spread assente");
