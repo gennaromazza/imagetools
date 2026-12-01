@@ -136,7 +136,7 @@ export function ExportDialog({ project, analysis, currentIndex, onClose, onStatu
           <Segmented label="Cosa esportare" value={scope} onChange={setScope} options={[{ value: "all", label: `Tutti gli spread (${project.spreads.length})` }, { value: "current", label: `Solo lo spread ${currentIndex + 1}` }, { value: "range", label: "Intervallo o numeri" }]} />
           {scope === "range" ? (
             <>
-              <input className="input" autoFocus value={rangeText} onChange={(event) => setRangeText(event.target.value)} placeholder="Es. 3-8, 12, 20-22" aria-label="Spread da esportare" />
+              <input spellCheck={false} className="input" autoFocus value={rangeText} onChange={(event) => setRangeText(event.target.value)} placeholder="Es. 3-8, 12, 20-22" aria-label="Spread da esportare" />
               <span className={`field__hint${range.error ? " warn" : ""}`}>{range.error ?? `${range.indexes.length} ${range.indexes.length === 1 ? "spread" : "spread"} su ${project.spreads.length}: ${range.indexes.length ? range.indexes.map((i) => i + 1).join(", ").slice(0, 80) : "scrivi i numeri"}`}</span>
             </>
           ) : null}

@@ -470,7 +470,7 @@ function LibraryTab({ actions, phrases, setPhrases, savedStyles, setSavedStyles,
     <div className="design__section">
       <div className="design__head"><h4>Le mie frasi</h4><span className="small muted">{phrases.length}</span></div>
       <div className="design__inline">
-        <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cerca una frase" aria-label="Cerca nelle frasi" />
+        <input spellCheck={false} className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cerca una frase" aria-label="Cerca nelle frasi" />
         <select className="input" value={styleId} onChange={(event) => setStyleId(event.target.value)} aria-label="Stile con cui inserire le frasi" title="Automatico: come nel Racconto, stile e misura dipendono dalla lunghezza della frase e dalla pagina">
           <option value={AUTO_STYLE}>Automatico (come Racconto)</option>
           <optgroup label="Stili">{TEXT_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}</optgroup>

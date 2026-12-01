@@ -162,6 +162,7 @@ import {
   openInstalledTool,
 } from "./updater.js";
 import { fitWindowToWorkArea } from "./window-fit.js";
+import { buildEditMenuTemplate, spellCheckerLanguagesFor } from "./edit-context-menu.js";
 import { findDesktopToolByRuntimeToken, getDesktopToolOrDefault, getSuiteManagedTools } from "./tool-manifest.js";
 import {
   checkSuiteUpdate,
@@ -2748,6 +2749,29 @@ function startArchivioFlowSdWatcher(): void {
   archivioFlowSdWatchTimer = setInterval(() => { void checkForNewSd(); }, 2500);
 }
 
+/**
+ * Controllo ortografico italiano nei campi di testo (testi delle pagine, caroselli, nomi, dialoghi) con il menu del tasto destro:
+ * suggerimenti, «Aggiungi al dizionario» e le voci di modifica. Tutto nel processo principale, nessun canale IPC.
+ */
+function enableItalianSpellCheck(windowInstance: BrowserWindowInstance): void {
+  const contents = windowInstance.webContents;
+  const languages = spellCheckerLanguagesFor(process.platform);
+  if (languages) {
+    try {
+      contents.session.setSpellCheckerLanguages(languages);
+    } catch (error) {
+      writeBootLog(`Spellchecker language not set: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  contents.on("context-menu", (_event, params) => {
+    const template = buildEditMenuTemplate(params, {
+      replace: (word) => contents.replaceMisspelling(word),
+      addToDictionary: (word) => { contents.session.addWordToSpellCheckerDictionary(word); },
+    });
+    if (template.length > 0) Menu.buildFromTemplate(template).popup({ window: windowInstance });
+  });
+}
+
 async function createMainWindow(): Promise<void> {
   writeBootLog("Creating main window");
   const windowTitle = `${requestedTool.productName} — Versione ${app.getVersion()}`;
@@ -2773,6 +2797,7 @@ async function createMainWindow(): Promise<void> {
   });
 
   mainWindow = windowInstance;
+  if (requestedTool.id === "album-flow") enableItalianSpellCheck(windowInstance);
   // Alt da solo non deve far comparire la barra dei menu di Windows: sposterebbe tutta la pagina. Alt+clic, Alt+rotella e Alt+tasto restano intatti.
   windowInstance.webContents.on("before-input-event", (event, input) => {
     if (input.key === "Alt" && !input.control && !input.shift && !input.meta) event.preventDefault();

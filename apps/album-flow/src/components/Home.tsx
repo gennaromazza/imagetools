@@ -130,7 +130,7 @@ export function Home(props: HomeProps) {
       {props.skipped > 0 ? <p className="notice notice--warn">{props.skipped} {props.skipped === 1 ? "album non ha superato i controlli" : "album non hanno superato i controlli"} e {props.skipped === 1 ? "è stato messo" : "sono stati messi"} da parte senza cancellarlo.</p> : null}
 
       <div className="home__tools">
-        <label className="home__search"><Icon name="search" size={16} /><input type="search" placeholder="Cerca un album" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca un album" /></label>
+        <label className="home__search"><Icon name="search" size={16} /><input spellCheck={false} type="search" placeholder="Cerca un album" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca un album" /></label>
         <label className="home__sort home__reopen" title="All'avvio apre direttamente l'ultimo album su cui stavi lavorando"><input type="checkbox" checked={props.reopenLast} onChange={(event) => props.onReopenLast(event.target.checked)} /> Riapri l'ultimo album all'avvio</label>
         {props.onAutoBackup ? <label className="home__sort home__reopen" title="Quando chiudi il programma, salva su Google Drive il progetto degli album modificati (mai le foto). Serve aver collegato Drive dal pulsante «Drive» di un album."><input type="checkbox" checked={Boolean(props.autoBackup)} onChange={(event) => props.onAutoBackup?.(event.target.checked)} /> Backup su Drive alla chiusura</label> : null}
         {props.onWhatsNew ? <button type="button" className="btn btn--ghost btn--sm" onClick={props.onWhatsNew} title="Cosa c'è di nuovo in questa versione e dove trovarlo">Novità</button> : null}

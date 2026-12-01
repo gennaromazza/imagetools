@@ -248,7 +248,7 @@ export function NumberField({ label, value, min, max, step, onChange, title }: {
         onPointerMove={(event) => { if (scrub.current) onChange(Number(clamp(scrub.current.start + ((scrub.current.startY - event.clientY) / 6) * step).toFixed(3))); }}
         onPointerUp={() => { scrub.current = null; }}
       >{label}</span>
-      <input
+      <input spellCheck={false}
         className="numfield__input"
         inputMode="decimal"
         aria-label={`${label} in centimetri`}

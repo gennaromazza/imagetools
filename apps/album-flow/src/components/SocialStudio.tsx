@@ -699,7 +699,7 @@ export function SocialStudio({ project, onClose, onStatus, onImportFolder, onImp
           <label className="field"><span className="field__label">Nome</span>
             <input className="input" value={carousel.brand.name} placeholder={project.projectName} onChange={(event) => { saveBrand({ ...carousel.brand, name: event.target.value }); commit((current) => updateBrand(current, { name: event.target.value }), "brand-name"); }} /></label>
           <label className="field"><span className="field__label">Profilo</span>
-            <input className="input" value={carousel.brand.handle} placeholder="@iltuostudio" onChange={(event) => { saveBrand({ ...carousel.brand, handle: event.target.value }); commit((current) => updateBrand(current, { handle: event.target.value }), "brand-handle"); }} /></label>
+            <input spellCheck={false} className="input" value={carousel.brand.handle} placeholder="@iltuostudio" onChange={(event) => { saveBrand({ ...carousel.brand, handle: event.target.value }); commit((current) => updateBrand(current, { handle: event.target.value }), "brand-handle"); }} /></label>
 
           <h3>Testo del post</h3>
           <textarea className="input social__caption" rows={5} maxLength={2200} value={carousel.caption} placeholder="Scrivi qui la didascalia: si salva accanto alle immagini quando esporti."

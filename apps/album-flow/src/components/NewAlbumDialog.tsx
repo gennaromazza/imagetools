@@ -87,19 +87,19 @@ export function NewAlbumDialog({ onCreate, onClose }: { onCreate: (result: NewAl
         <section className="newalbum__form">
           <Field label="Nome dell'album"><input className="input" autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="Es. Matrimonio Rossi" onKeyDown={(event) => { if (event.key === "Enter") create(); }} /></Field>
           <div className="grid-3">
-            <Field label="Larghezza pagina"><input className="input" inputMode="decimal" value={fromCm(format.widthCm, unit)} onChange={(event) => setDimension("widthCm", event.target.value)} aria-label="Larghezza della pagina" /></Field>
-            <Field label="Altezza pagina"><input className="input" inputMode="decimal" value={fromCm(format.heightCm, unit)} onChange={(event) => setDimension("heightCm", event.target.value)} aria-label="Altezza della pagina" /></Field>
+            <Field label="Larghezza pagina"><input spellCheck={false} className="input" inputMode="decimal" value={fromCm(format.widthCm, unit)} onChange={(event) => setDimension("widthCm", event.target.value)} aria-label="Larghezza della pagina" /></Field>
+            <Field label="Altezza pagina"><input spellCheck={false} className="input" inputMode="decimal" value={fromCm(format.heightCm, unit)} onChange={(event) => setDimension("heightCm", event.target.value)} aria-label="Altezza della pagina" /></Field>
             <Field label="Unità"><select className="select" value={unit} onChange={(event) => setUnit(event.target.value as LengthUnit)}>{(Object.keys(UNIT_LABELS) as LengthUnit[]).map((key) => <option key={key} value={key}>{UNIT_LABELS[key]}</option>)}</select></Field>
           </div>
-          <Field label="Risoluzione di stampa (dpi)"><input className="input" inputMode="numeric" value={dpi} onChange={(event) => setDpi(event.target.value)} /></Field>
+          <Field label="Risoluzione di stampa (dpi)"><input spellCheck={false} className="input" inputMode="numeric" value={dpi} onChange={(event) => setDpi(event.target.value)} /></Field>
           <p className="notice">Album chiuso (una pagina): <strong>{format.widthCm.toLocaleString("it-IT")} × {format.heightCm.toLocaleString("it-IT")} cm</strong> → spread aperto: <strong>{(format.widthCm * 2).toLocaleString("it-IT")} × {format.heightCm.toLocaleString("it-IT")} cm</strong> (larghezza × altezza)</p>
           {!isValidFormat(format) ? <p className="notice notice--warn">Il formato di una pagina deve stare tra 5 e 100 cm.</p> : null}
 
           <details className="fold">
             <summary>Abbondanza e zona sicura</summary>
             <div className="grid-2">
-              <Field label="Abbondanza (cm)" hint="Margine oltre il taglio, che il laboratorio rifila."><input className="input" inputMode="decimal" value={bleed} onChange={(event) => setBleed(event.target.value)} /></Field>
-              <Field label="Zona sicura (cm)" hint="Distanza dal bordo entro cui non mettere dettagli importanti."><input className="input" inputMode="decimal" value={safe} onChange={(event) => setSafe(event.target.value)} /></Field>
+              <Field label="Abbondanza (cm)" hint="Margine oltre il taglio, che il laboratorio rifila."><input spellCheck={false} className="input" inputMode="decimal" value={bleed} onChange={(event) => setBleed(event.target.value)} /></Field>
+              <Field label="Zona sicura (cm)" hint="Distanza dal bordo entro cui non mettere dettagli importanti."><input spellCheck={false} className="input" inputMode="decimal" value={safe} onChange={(event) => setSafe(event.target.value)} /></Field>
             </div>
           </details>
           <details className="fold">

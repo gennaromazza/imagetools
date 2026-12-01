@@ -55,7 +55,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     <Modal title="Guida" subtitle="Cosa fare, passo dopo passo, con esempi. Per riaprirla premi ? in qualsiasi momento." onClose={onClose} wide>
       <div className="help__bar">
         <Segmented label="Sezione della guida" value={tab} onChange={(value) => setTab(value)} options={[{ value: "start", label: "Primi passi" }, { value: "how", label: "Come si fa" }, { value: "keys", label: "Scorciatoie" }]} />
-        {tab !== "start" ? <input className="input help__search" type="search" placeholder="Cerca (es. ritaglio, stelle, spostare)" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca nella guida" /> : null}
+        {tab !== "start" ? <input spellCheck={false} className="input help__search" type="search" placeholder="Cerca (es. ritaglio, stelle, spostare)" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca nella guida" /> : null}
       </div>
       {tab === "start" ? (
         <ol className="help__steps">

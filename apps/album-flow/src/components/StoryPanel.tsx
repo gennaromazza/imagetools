@@ -122,7 +122,7 @@ export function StoryTab({ project, spread, areaIndex, selected, actions }: { pr
 
       <div className="design__section">
         <h4>Sfoglia la libreria</h4>
-        <input className="input" value={filters.query ?? ""} onChange={(event) => setFilter({ query: event.target.value })} placeholder="Cerca una parola…" aria-label="Cerca nella libreria" />
+        <input spellCheck={false} className="input" value={filters.query ?? ""} onChange={(event) => setFilter({ query: event.target.value })} placeholder="Cerca una parola…" aria-label="Cerca nella libreria" />
         <div className="story__filters">
           <Select label="Categoria" value={filters.categories?.[0] ?? ""} options={STORY_CATEGORIES.map((value) => ({ value, label: STORY_CATEGORY_LABEL[value] }))} onChange={(value) => setFilter({ categories: value ? [value] : undefined })} />
           <Select label="Tipo" value={filters.types?.[0] ?? ""} options={STORY_TYPES.map((value) => ({ value, label: STORY_TYPE_LABEL[value] }))} onChange={(value) => setFilter({ types: value ? [value] : undefined })} />

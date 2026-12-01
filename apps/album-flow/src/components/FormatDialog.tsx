@@ -29,14 +29,14 @@ export function FormatDialog({ sheet, gapCm, onApply, onClose }: { sheet: SheetS
         ))}
       </div>
       <div className="grid-3">
-        <Field label="Larghezza pagina"><input className="input" inputMode="decimal" value={fromCm(format.widthCm, unit)} onChange={(event) => setDimension("widthCm", event.target.value)} /></Field>
-        <Field label="Altezza pagina"><input className="input" inputMode="decimal" value={fromCm(format.heightCm, unit)} onChange={(event) => setDimension("heightCm", event.target.value)} /></Field>
+        <Field label="Larghezza pagina"><input spellCheck={false} className="input" inputMode="decimal" value={fromCm(format.widthCm, unit)} onChange={(event) => setDimension("widthCm", event.target.value)} /></Field>
+        <Field label="Altezza pagina"><input spellCheck={false} className="input" inputMode="decimal" value={fromCm(format.heightCm, unit)} onChange={(event) => setDimension("heightCm", event.target.value)} /></Field>
         <Field label="Unità"><select className="select" value={unit} onChange={(event) => setUnit(event.target.value as LengthUnit)}>{(Object.keys(UNIT_LABELS) as LengthUnit[]).map((key) => <option key={key} value={key}>{UNIT_LABELS[key]}</option>)}</select></Field>
       </div>
       <div className="grid-3">
-        <Field label="Risoluzione (dpi)"><input className="input" inputMode="numeric" value={dpi} onChange={(event) => setDpi(event.target.value)} /></Field>
-        <Field label="Abbondanza (cm)"><input className="input" inputMode="decimal" value={bleed} onChange={(event) => setBleed(event.target.value)} /></Field>
-        <Field label="Zona sicura (cm)"><input className="input" inputMode="decimal" value={safe} onChange={(event) => setSafe(event.target.value)} /></Field>
+        <Field label="Risoluzione (dpi)"><input spellCheck={false} className="input" inputMode="numeric" value={dpi} onChange={(event) => setDpi(event.target.value)} /></Field>
+        <Field label="Abbondanza (cm)"><input spellCheck={false} className="input" inputMode="decimal" value={bleed} onChange={(event) => setBleed(event.target.value)} /></Field>
+        <Field label="Zona sicura (cm)"><input spellCheck={false} className="input" inputMode="decimal" value={safe} onChange={(event) => setSafe(event.target.value)} /></Field>
       </div>
       <div className="grid-3">
         <Field label="Spazio tra le foto (cm)"><input className="input" type="number" step={STYLE_LIMITS.gapCm.step} min={0} max={STYLE_LIMITS.gapCm.max} value={gap} onChange={(event) => setGap(event.target.value)} /></Field>

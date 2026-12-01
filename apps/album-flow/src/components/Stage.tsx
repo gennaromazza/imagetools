@@ -217,7 +217,7 @@ function AngleField({ value, onChange }: { value: number; onChange: (angle: numb
   };
   return (
     <span className="straighten__field">
-      <input
+      <input spellCheck={false}
         className="straighten__num"
         inputMode="decimal"
         aria-label="Angolo di raddrizzamento in gradi"

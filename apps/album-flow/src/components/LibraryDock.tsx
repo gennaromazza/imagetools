@@ -513,7 +513,7 @@ export const LibraryDock = memo(function LibraryDock(props: LibraryDockProps) {
             <input type="range" min={THUMB_MIN} max={THUMB_MAX} step={5} value={thumbSize} onChange={(event) => props.onThumbSize(Number(event.target.value))} aria-label="Dimensione delle miniature" />
             <button type="button" className="icon-btn icon-btn--sm" onClick={() => props.onThumbSize(Math.min(THUMB_MAX, thumbSize + 25))} aria-label="Miniature più grandi"><Icon name="plus" size={13} /></button>
           </div>
-          <label className="dock__search"><Icon name="search" size={14} /><input type="search" placeholder="Cerca" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca per nome file" /></label>
+          <label className="dock__search"><Icon name="search" size={14} /><input spellCheck={false} type="search" placeholder="Cerca" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca per nome file" /></label>
           <div className="anchor">
             <button type="button" className={`dock__unused${filtersOn ? " is-active" : ""}`} onClick={() => setPopover(popover === "filter" ? null : "filter")} title="Filtra per stelle, etichette, origine, uso o foto «Per i social»" aria-label="Filtra"><Icon name="filter" size={14} /> Filtri{filtersOn ? ` (${filtersOn})` : ""}</button>
             <Popover open={popover === "filter"} onClose={() => setPopover(null)} side="top" className="popover--wide">
