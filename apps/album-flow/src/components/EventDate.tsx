@@ -76,7 +76,7 @@ export function EventDateDialog({ project, clues, inserting, onChoose, onClose }
   const initial = project.eventDate ?? clues.suggested;
   const [choice, setChoice] = useState<IsoDay | "other" | null>(initial && clues.candidates.some((candidate) => candidate.day === initial) ? initial : initial ? "other" : clues.candidates[0]?.day ?? "other");
   const [other, setOther] = useState<string>(initial ?? "");
-  const day = choice === "other" ? (/^\d{4}-\d{2}-\d{2}$/.test(other) ? other : null) : choice;
+  const day = choice === "other" ? (/^\d{4}-\d{2}-\d{2}$/.test(other) && Number(other.slice(0, 4)) >= 1900 && Number(other.slice(0, 4)) <= 2100 ? other : null) : choice;
   return (
     <Modal
       title="Quale giorno è l'evento?"
