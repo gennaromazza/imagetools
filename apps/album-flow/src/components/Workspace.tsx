@@ -744,13 +744,8 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
       try { storeTemplates(upsertTemplate(templates, { ...made, name: `${made.kind === "free" ? "Libero" : "Divisioni"} ${made.count} foto` })); notify("Layout salvato nei tuoi template: lo trovi nell'elenco dei layout."); } catch (error) { notify(error instanceof Error ? error.message : "Template non salvato."); }
     },
     commitFrame: (itemId, frame) => commit((p) => setFrame(p, itemId, frame), `frame:${itemId}`),
-    commitFrameCrop: (itemId, rect) => {
-      // Ritagliare i bordi rende libera la pagina: lo si dice, perché da lì le foto non si adattano più da sole.
-      const wasFree = (() => { const before = findItem(historyRef.current.present, itemId); return before ? hasFreeLayout(before.area) : true; })();
-      commit((p) => cropFrameTo(p, itemId, rect), `crop:${itemId}`);
-      const after = findItem(historyRef.current.present, itemId);
-      if (!wasFree && after && hasFreeLayout(after.area)) notify("Ritaglio fatto: la pagina ora è libera e le foto si spostano a piacere. Per tornare al layout automatico usa «Torna al layout automatico» in basso sullo spread.", true);
-    },
+    // Su una pagina automatica le maniglie cambiano il formato della foto e le altre si adattano (la pagina resta automatica, come con il menu Forma).
+    commitFrameCrop: (itemId, rect, axis) => commit((p) => cropFrameTo(p, itemId, rect, axis), `crop:${itemId}`),
     moveFrameAcross: (itemId, areaIndex, rect) => {
       const before = historyRef.current.present;
       const found = findItem(before, itemId);

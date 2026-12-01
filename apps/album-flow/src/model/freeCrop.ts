@@ -2,9 +2,9 @@ import type { AlbumAssetV2, AlbumItem, AlbumSpread, SheetSpec } from "@photo-too
 import type { Rect } from "../engine/geometry";
 import { cropForView } from "../slot-geometry";
 import { MAX_SHAPE, MAX_ZOOM, MIN_SHAPE, MIN_ZOOM } from "./defaults";
-import { makeAreaFree } from "./layoutLock";
+import { setItemView } from "./items";
 import { placeItem } from "./placement";
-import { areaGeometryFor, findItem, hasFreeLayout, itemAspect, mapSpread, placementStyle, replaceArea, touch, type Project } from "./project";
+import { areaGeometryFor, findItem, fitShapedCells, hasFreeLayout, itemAspect, mapSpread, placementStyle, replaceArea, touch, type Project, type ShapeAxisPreference } from "./project";
 import { sanitizeFrame } from "./templates";
 
 /**
@@ -54,7 +54,8 @@ export function planFrameCrop(sheet: SheetSpec, spread: AlbumSpread, areaIndex: 
   const cell = areaGeometryFor(sheet, spread, areaIndex).cells.find((candidate) => candidate.itemId === itemId);
   if (!cell || (cell.rotation ?? 0) !== 0) return null;
   const before = placeItem(cell.rect, item, asset, placementStyle(area, cell), null, cell.anchor);
-  // Dopo il ritaglio la pagina è libera: vale lo stile dell'area, senza le finestre esatte dei layout automatici.
+  // La nuova cornice si pianifica con lo stile dell'area, senza le finestre esatte dei layout automatici: su una pagina libera vale così;
+  // su una automatica conta solo la finestra disegnata, che diventa la forma della foto (`reshapeInLayout`).
   const style = area.style;
   const aspect = itemAspect(asset);
   const angle = before.angle;
@@ -97,23 +98,51 @@ export function planFrameCrop(sheet: SheetSpec, spread: AlbumSpread, areaIndex: 
 }
 
 /**
- * Applica il ritaglio libero: la cornice della foto va in `rect` (mm nello spread) e la foto resta ferma. Se la pagina non è ancora libera
- * lo diventa (ogni foto parte dalla finestra che ha già, quindi a vista non cambia nulla); «Torna al layout automatico» la riporta com'era.
+ * Maniglie del ritaglio su una pagina automatica: la cornice disegnata diventa il formato della foto, come con il menu Forma. La foto mostra
+ * la stessa parte di prima, la sua cella prende quella proporzione e le altre foto si adattano (`setItemView` → `alignedForFit`); la pagina
+ * resta automatica. Se la forma non è raggiungibile con questa disposizione vale lo stesso ripiego del menu Forma.
+ */
+function reshapeInLayout(project: Project, itemId: string, rect: Rect, axis?: ShapeAxisPreference["axis"]): Project {
+  const found = findItem(project, itemId);
+  if (!found) return project;
+  const asset = project.assets.find((candidate) => candidate.id === found.item.assetId);
+  const plan = planFrameCrop(project.settings.sheet, found.spread, found.areaIndex, itemId, asset, rect);
+  if (!plan) return project;
+  // Finestra visibile della cornice disegnata (senza il bordo): la sua proporzione è la nuova forma della foto, anche in «riempi».
+  const window = placeItem(rect, { ...found.item, zoom: MIN_ZOOM, cx: 0.5, cy: 0.5, angle: 0, shape: undefined }, asset, { ...found.area.style, mode: "fill" }, null).content;
+  if (!(window.w > 0 && window.h > 0)) return project;
+  const shape = Number((window.w / window.h).toFixed(4));
+  if (shape < MIN_SHAPE || shape > MAX_SHAPE) return project;
+  let base = project;
+  // In «riempi» la forma si raggiunge spostando una divisione: si sceglie prima quella del lato toccato (maniglia in alto → cambia l'altezza
+  // e si adatta la foto sopra), come farebbe chi sposta il separatore a mano. In «foto intera» le celle seguono comunque tutte le foto.
+  if (axis && found.area.style.mode === "fill" && found.area.layout) {
+    const shaped = { ...found.area, items: found.area.items.map((item) => (item.id === itemId ? { ...item, shape } : item)) };
+    const { inner, gapMm } = areaGeometryFor(project.settings.sheet, found.spread, found.areaIndex);
+    const layout = fitShapedCells(shaped, inner, gapMm, { itemId, axis });
+    if (layout && layout !== found.area.layout) base = mapSpread(project, found.spread.id, (spread) => replaceArea(spread, found.areaIndex, { ...found.area, layout }));
+  }
+  const changed = setItemView(base, itemId, { shape, zoom: plan.view.zoom, cx: plan.view.cx, cy: plan.view.cy });
+  // L'albero è stato regolato per questa forma: se per qualunque motivo non è quella salvata, non si cambia nulla.
+  if (changed === base || findItem(changed, itemId)?.item.shape !== shape) return project;
+  return touch(changed);
+}
+
+/**
+ * Maniglie del ritaglio. Su una pagina libera la cornice della foto va in `rect` (mm nello spread) e la foto resta ferma; su una pagina
+ * automatica la cornice disegnata diventa il formato della foto e le altre foto si adattano (la pagina NON diventa libera).
+ * `axis` dice quale lato ha mosso la maniglia (alto/basso = altezza, sinistra/destra = larghezza; per un angolo si omette).
  * Non fa nulla su foto o pagine bloccate, foto ruotate a mano o se la foto non copre la nuova cornice.
  */
-export function cropFrameTo(project: Project, itemId: string, rect: Rect): Project {
+export function cropFrameTo(project: Project, itemId: string, rect: Rect, axis?: ShapeAxisPreference["axis"]): Project {
   const found = findItem(project, itemId);
   if (!found || found.item.locked || found.area.locked) return project;
-  const spreadId = found.spread.id;
-  let base = project;
-  if (!hasFreeLayout(found.area)) {
-    base = makeAreaFree(project, spreadId, found.areaIndex);
-    if (base === project) return project;
-  }
-  const now = findItem(base, itemId);
-  if (!now) return project;
-  const { sheet } = base.settings;
-  const asset = base.assets.find((candidate) => candidate.id === now.item.assetId);
+  if (!hasFreeLayout(found.area)) return reshapeInLayout(project, itemId, rect, axis);
+  // Pagina libera: la cornice si sposta e la foto resta ferma.
+  const now = found;
+  const spreadId = now.spread.id;
+  const { sheet } = project.settings;
+  const asset = project.assets.find((candidate) => candidate.id === now.item.assetId);
   const { inner } = areaGeometryFor(sheet, now.spread, now.areaIndex);
   if (inner.w <= 0 || inner.h <= 0) return project;
   const old = now.area.free![itemId];
@@ -124,7 +153,7 @@ export function cropFrameTo(project: Project, itemId: string, rect: Rect): Proje
   if (!plan) return project;
   const { shape: _shape, ...rest } = now.item;
   const item: AlbumItem = { ...rest, ...(plan.view.shape !== null ? { shape: Number(plan.view.shape.toFixed(4)) } : {}), zoom: Number(plan.view.zoom.toFixed(4)), cx: Number(Math.min(1, Math.max(0, plan.view.cx)).toFixed(4)), cy: Number(Math.min(1, Math.max(0, plan.view.cy)).toFixed(4)) };
-  return touch(mapSpread(base, spreadId, (spread) => replaceArea(spread, now.areaIndex, {
+  return touch(mapSpread(project, spreadId, (spread) => replaceArea(spread, now.areaIndex, {
     ...now.area,
     items: now.area.items.map((candidate) => (candidate.id === itemId ? item : candidate)),
     free: { ...now.area.free!, [itemId]: { ...old, x: clean.x, y: clean.y, w: clean.w, h: clean.h } },

@@ -1,7 +1,7 @@
 import type { AlbumArea, AlbumAssetV2, AlbumItem, AlbumProjectV2, AlbumSpread, AreaStyle, LayoutNode, SheetSpec } from "@photo-tools/shared-types";
 import { MAX_RATIO, MIN_RATIO, alignFactor, areaOuterRects, freeCells, insetRect, layoutCells, type Divider, type LeafCell, type RatioOverrides, type Rect } from "../engine/geometry";
 import type { LayoutPhoto } from "../engine/generate";
-import { leafIds, removeLeaf, naturalRatios, pathOfLeaf, setRatioAt, type NaturalOptions } from "../engine/tree";
+import { leafIds, nodeAt, removeLeaf, naturalRatios, pathOfLeaf, setRatioAt, type NaturalOptions } from "../engine/tree";
 import { DEFAULT_AREA_STYLE, DEFAULT_SHEET } from "./defaults";
 import { newId } from "./ids";
 
@@ -256,11 +256,21 @@ export function naturalOptions(area: { style: AreaStyle; items: readonly Pick<Al
 }
 
 /**
- * Regola i rapporti delle divisioni perché la cella di ogni foto con una forma scelta abbia esattamente quella proporzione
- * (al netto del bordo): si prova prima la divisione più vicina alla foto, poi quelle più in alto. Restituisce il nuovo albero
- * (lo stesso se non cambia nulla) oppure `null` se una forma non è raggiungibile con questa disposizione.
+ * Quale lato della cella di una foto deve cambiare per raggiungere la sua forma: dopo una maniglia in alto o in basso cambia l'altezza
+ * (si adattano le foto sopra e sotto), dopo una laterale la larghezza.
  */
-export function fitShapedCells(area: AlbumArea, inner: { w: number; h: number }, gapMm: number): LayoutNode | null {
+export interface ShapeAxisPreference {
+  itemId: string;
+  axis: "height" | "width";
+}
+
+/**
+ * Regola i rapporti delle divisioni perché la cella di ogni foto con una forma scelta abbia esattamente quella proporzione
+ * (al netto del bordo): si prova prima la divisione più vicina alla foto (prima quelle del lato preferito, se indicato), poi quelle
+ * più in alto. Restituisce il nuovo albero (lo stesso se non cambia nulla) oppure `null` se una forma non è raggiungibile con questa
+ * disposizione.
+ */
+export function fitShapedCells(area: AlbumArea, inner: { w: number; h: number }, gapMm: number, prefer?: ShapeAxisPreference): LayoutNode | null {
   if (!area.layout) return null;
   const shapedItems = area.items.filter((item) => item.shape);
   if (shapedItems.length === 0) return null;
@@ -282,7 +292,14 @@ export function fitShapedCells(area: AlbumArea, inner: { w: number; h: number },
     if (path === null) return null;
     let work = tree;
     let done = false;
-    for (let depth = path.length - 1; depth >= 0 && !done; depth -= 1) {
+    // Dalla divisione più vicina alla foto a quella più in alto; con una preferenza, prima le divisioni che cambiano il lato toccato.
+    const depths = Array.from({ length: path.length }, (_, index) => path.length - 1 - index);
+    const dirAt = (depth: number) => { const node = nodeAt(tree, path.slice(0, depth)); return node && node.kind === "split" ? node.dir : null; };
+    const order = prefer && prefer.itemId === item.id
+      ? [...depths.filter((depth) => dirAt(depth) === (prefer.axis === "height" ? "column" : "row")), ...depths.filter((depth) => dirAt(depth) !== (prefer.axis === "height" ? "column" : "row"))]
+      : depths;
+    for (const depth of order) {
+      if (done) break;
       const prefix = path.slice(0, depth);
       const at = (ratio: number) => setRatioAt(work, prefix, ratio);
       const gap = (candidate: LayoutNode) => (aspectIn(candidate) ?? shape) - shape;

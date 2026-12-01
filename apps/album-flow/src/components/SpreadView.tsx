@@ -93,7 +93,8 @@ export interface SpreadViewProps {
   /** Una foto di una disposizione libera è stata spostata o ridimensionata (frazioni dell'area utile). */
   onCommitFrame?: (itemId: string, frame: { x: number; y: number; w: number; h: number }) => void;
   /** Ritaglio libero: la cornice della foto va in questo rettangolo (mm nello spread) e la foto resta ferma. */
-  onCommitCrop?: (itemId: string, rect: Rect) => void;
+  /** `axis`: lato mosso dalla maniglia (alto/basso = altezza, sinistra/destra = larghezza; assente per un angolo). */
+  onCommitCrop?: (itemId: string, rect: Rect, axis?: CropAxis) => void;
   /** Una foto libera trascinata sopra l'altra pagina, a sua volta libera: passa a quella pagina restando dove è stata lasciata (mm nello spread). */
   onMoveFrameAcross?: (itemId: string, areaIndex: number, rect: Rect) => void;
   /** Contenuto della barra che compare sulla foto selezionata. */
@@ -169,7 +170,7 @@ interface CellProps {
     onCommitCopies?: (frames: Boxed[]) => void;
     /** Ritaglio libero: cosa servirebbe per portare la cornice in `rect` tenendo ferma la foto (null = non si può). */
     onPlanCrop?: (itemId: string, rect: Rect) => FrameCrop | null;
-    onCommitCropRect?: (itemId: string, rect: Rect) => void;
+    onCommitCropRect?: (itemId: string, rect: Rect, axis?: CropAxis) => void;
     /** La foto libera trascinata è sopra un punto dello spread: mostra se lasciandola lì passerebbe all'altra pagina (null = fine del gesto). */
     onFrameOver?: (itemId: string, pointer: { clientX: number; clientY: number } | null) => void;
     /** Rilascio della foto libera: true se è passata all'altra pagina (allora la cornice non si salva qui). */
@@ -186,6 +187,9 @@ export function presentPixels(): number {
 
 type CropEdge = "n" | "e" | "s" | "w" | "ne" | "se" | "sw" | "nw";
 const CROP_EDGES: readonly CropEdge[] = ["n", "e", "s", "w", "ne", "se", "sw", "nw"];
+export type CropAxis = "height" | "width";
+/** Lato della cella che cambia con questa maniglia: alto e basso l'altezza, sinistra e destra la larghezza; un angolo nessuno in particolare. */
+const cropAxisOf = (edge: CropEdge): CropAxis | undefined => (edge === "n" || edge === "s" ? "height" : edge === "e" || edge === "w" ? "width" : undefined);
 
 /** Cornice dopo aver trascinato un lato o un angolo di (dx, dy) mm; con `keepRatio` un angolo mantiene le proporzioni di partenza. */
 export function cropRectFor(base: Rect, edge: CropEdge, dx: number, dy: number, keepRatio: boolean): Rect {
@@ -355,7 +359,7 @@ const Cell = memo(function Cell({ cell, item, asset, area, areaIndex, origin, va
     event.stopPropagation();
     cropDrag.current = null;
     handlers.onDraft?.(null);
-    if (drag.moved && drag.last) handlers.onCommitCropRect?.(item.id, drag.last.rect);
+    if (drag.moved && drag.last) handlers.onCommitCropRect?.(item.id, drag.last.rect, cropAxisOf(drag.edge));
   };
 
   // Strumento «linea»: si traccia una linea sullo schermo lungo l'orizzonte (o un lato che deve essere verticale) e la foto si raddrizza di conseguenza.
@@ -718,7 +722,7 @@ function SpreadViewInner(props: SpreadViewProps) {
     const item = areaIndex < 0 ? undefined : currentSpread.areas[areaIndex].items.find((candidate) => candidate.id === itemId);
     return item ? planFrameCrop(currentSheet, currentSpread, areaIndex, itemId, currentAssets.get(item.assetId), rect) : null;
   }, []);
-  const commitCropRect = useCallback((itemId: string, rect: Rect) => cropLatest.current.onCommitCrop?.(itemId, rect), []);
+  const commitCropRect = useCallback((itemId: string, rect: Rect, axis?: CropAxis) => cropLatest.current.onCommitCrop?.(itemId, rect, axis), []);
   const commitFrameRect = useCallback((itemId: string, rect: Rect) => {
     const entry = latest.current.geometry.find((g) => g.cells.some((cell) => cell.itemId === itemId));
     if (!entry) return;

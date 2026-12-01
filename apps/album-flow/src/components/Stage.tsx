@@ -101,8 +101,8 @@ export interface StageActions {
   deleteTemplate: (templateId: string) => void;
   saveAsTemplate: (areaIndex: number) => void;
   commitFrame: (itemId: string, frame: { x: number; y: number; w: number; h: number }) => void;
-  /** Ritaglio libero: la cornice va in `rect` (mm nello spread) e la foto resta ferma; la pagina diventa libera. */
-  commitFrameCrop: (itemId: string, rect: Rect) => void;
+  /** Maniglie del ritaglio: su una pagina libera la cornice va in `rect` (mm nello spread) e la foto resta ferma; su una automatica `rect` diventa il formato della foto e le altre si adattano. */
+  commitFrameCrop: (itemId: string, rect: Rect, axis?: "height" | "width") => void;
   orderFrame: (itemId: string, where: "front" | "back") => void;
   rotateFrame: (itemId: string, deltaDeg: number) => void;
   /** Foto libera trascinata sull'altra pagina libera: passa lì restando dove è stata lasciata (mm nello spread). */

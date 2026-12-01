@@ -6,6 +6,7 @@ import { DEFAULT_AUTO_BUILD, autoBuildAlbum } from "./autobuild";
 import { assertProjectInvariants, makeProject } from "./fixtures";
 import { cropFrameTo, planFrameCrop, visibleFrame } from "./freeCrop";
 import { appendAssets, setItemView, toggleItemLock } from "./items";
+import { makeAreaFree } from "./layoutLock";
 import { placeItem, type Placement } from "./placement";
 import { areaGeometry, assetMap, findItem, hasFreeLayout, placementStyle, type Project } from "./project";
 import { addSpread } from "./spreads";
@@ -17,6 +18,12 @@ function album(photos = 3): { project: Project; spreadId: string; itemId: string
   const spreadId = project.spreads[0].id;
   project = appendAssets(project, spreadId, 0, Array.from({ length: photos }, (_, index) => `a${index}`));
   return { project, spreadId, itemId: project.spreads[0].areas[0].items[0].id };
+}
+
+/** La stessa pagina, già libera (il ritaglio con la foto ferma vale solo lì: nelle pagine automatiche le maniglie cambiano il formato). */
+function freeAlbum(photos = 3): { project: Project; spreadId: string; itemId: string } {
+  const made = album(photos);
+  return { ...made, project: makeAreaFree(made.project, made.spreadId, 0) };
 }
 
 /** Dove sta davvero la foto sul foglio: posizione e misure dell'immagine e suo centro dopo il raddrizzamento (ruota attorno al centro della finestra). */
@@ -43,15 +50,15 @@ function assertSamePhoto(before: ReturnType<typeof shown>, after: ReturnType<typ
   assert.equal(after.angle, before.angle, `${label}: raddrizzamento`);
 }
 
-test("ritaglio libero: un lato si accorcia, la pagina diventa libera e la foto non si sposta né si deforma", () => {
-  const { project, itemId } = album(3);
+test("ritaglio libero: su una pagina libera un lato si accorcia e la foto non si sposta né si deforma", () => {
+  const { project, itemId } = freeAlbum(3);
   const before = shown(project, itemId);
   const cell = cellOf(project, itemId);
   // taglia un quarto da destra e un sesto dall'alto, senza vincoli di proporzione
   const rect: Rect = { x: cell.x, y: cell.y + cell.h / 6, w: cell.w * 0.75, h: (cell.h * 5) / 6 };
   const cropped = cropFrameTo(project, itemId, rect);
   assert.notEqual(cropped, project);
-  assert.ok(hasFreeLayout(cropped.spreads[0].areas[0]), "la pagina è ora libera");
+  assert.ok(hasFreeLayout(cropped.spreads[0].areas[0]), "la pagina resta libera");
   assertProjectInvariants(cropped, "ritaglio libero");
   const after = shown(cropped, itemId);
   assertSamePhoto(before, after, "dopo il ritaglio");
@@ -63,7 +70,7 @@ test("ritaglio libero: un lato si accorcia, la pagina diventa libera e la foto n
 });
 
 test("ritaglio libero: si può riprendere più volte, riallargare fino ai limiti della foto e tornare al layout automatico", () => {
-  const { project, itemId } = album(2);
+  const { project, itemId } = freeAlbum(2);
   const before = shown(project, itemId);
   const cell = cellOf(project, itemId);
   const once = cropFrameTo(project, itemId, { x: cell.x + cell.w * 0.2, y: cell.y, w: cell.w * 0.8, h: cell.h });
@@ -86,8 +93,9 @@ test("ritaglio libero: non si può mostrare ciò che la foto non ha, né rimpicc
 });
 
 test("ritaglio libero: con la foto raddrizzata resta ferma anche l'inclinazione", () => {
-  const { project, itemId } = album(3);
-  const tilted = setItemView(project, itemId, { angle: 7, zoom: 1.4 });
+  const made = album(3);
+  const { itemId } = made;
+  const tilted = makeAreaFree(setItemView(made.project, itemId, { angle: 7, zoom: 1.4 }), made.spreadId, 0);
   const before = shown(tilted, itemId);
   assert.equal(before.angle, 7);
   const cell = cellOf(tilted, itemId);
@@ -99,7 +107,7 @@ test("ritaglio libero: con la foto raddrizzata resta ferma anche l'inclinazione"
 
 test("ritaglio libero: foto intera — la forma della cornice disegnata diventa la forma della foto", () => {
   const { project, spreadId, itemId } = album(3);
-  const fit = setAreaStyle(project, spreadId, 0, { mode: "fit" });
+  const fit = makeAreaFree(setAreaStyle(project, spreadId, 0, { mode: "fit" }), spreadId, 0);
   const before = shown(fit, itemId);
   const window = before.window;
   const cropped = cropFrameTo(fit, itemId, { x: window.x, y: window.y, w: window.w * 0.6, h: window.h * 0.9 });
@@ -126,7 +134,7 @@ test("ritaglio libero: foto o pagina bloccate non si toccano e il piano non c'è
 
 test("ritaglio libero: «riempi lo spazio» — taglia da ogni lato e la foto resta ferma", () => {
   const { project, spreadId, itemId } = album(3);
-  const fill = setAreaStyle(project, spreadId, 0, { mode: "fill" });
+  const fill = makeAreaFree(setAreaStyle(project, spreadId, 0, { mode: "fill" }), spreadId, 0);
   const before = shown(fill, itemId);
   const frame = cellOf(fill, itemId);
   const cropped = cropFrameTo(fill, itemId, { x: frame.x + frame.w * 0.15, y: frame.y + frame.h * 0.1, w: frame.w * 0.6, h: frame.h * 0.75 });
@@ -136,8 +144,9 @@ test("ritaglio libero: «riempi lo spazio» — taglia da ogni lato e la foto re
   assertProjectInvariants(cropped, "ritaglio in riempi");
 });
 
-test("ritaglio libero: in un album impaginato da Auto Build ogni foto si ritaglia (le cornici libere arrotondate non bloccano il gesto)", () => {
-  const built = autoBuildAlbum(makeProject(36), { ...DEFAULT_AUTO_BUILD });
+test("ritaglio libero: in un album impaginato da Auto Build ogni foto di una pagina libera si ritaglia (le cornici libere arrotondate non bloccano il gesto)", () => {
+  let built = autoBuildAlbum(makeProject(36), { ...DEFAULT_AUTO_BUILD });
+  for (const spread of built.spreads.slice(0, 4)) for (const index of spread.areas.keys()) built = makeAreaFree(built, spread.id, index);
   for (const spread of built.spreads.slice(0, 4)) {
     for (const [areaIndex, area] of spread.areas.entries()) {
       for (const item of area.items) {
@@ -150,4 +159,75 @@ test("ritaglio libero: in un album impaginato da Auto Build ogni foto si ritagli
       }
     }
   }
+});
+
+// Pagina automatica: le maniglie cambiano il formato della foto (come il menu Forma) e le altre foto si adattano; la pagina NON diventa libera.
+
+/** Parte dell'immagine che si vede (frazioni della foto) nella finestra indicata, oppure in quella attuale. */
+function seen(project: Project, itemId: string, window?: Rect): Rect {
+  const found = findItem(project, itemId)!;
+  const cell = areaGeometry(project, found.spread, found.areaIndex).cells.find((candidate) => candidate.itemId === itemId)!;
+  const placement = placeItem(cell.rect, found.item, assetMap(project).get(found.item.assetId), placementStyle(found.area, cell), null, cell.anchor);
+  const w = window ?? placement.content;
+  const { image } = placement;
+  return { x: (w.x - image.x) / image.w, y: (w.y - image.y) / image.h, w: w.w / image.w, h: w.h / image.h };
+}
+
+for (const mode of ["fit", "fill"] as const) {
+  test(`pagina automatica (${mode}): la maniglia cambia il formato, la pagina resta automatica e la foto vicina si adatta`, () => {
+    const { project: start, spreadId } = album(3);
+    const project = setAreaStyle(start, spreadId, 0, { mode });
+    const [top, target, beside] = project.spreads[0].areas[0].items.map((item) => item.id);
+    const frame = cellOf(project, target);
+    const topBefore = cellOf(project, top);
+    // la foto in basso a sinistra perde 15 mm dall'alto
+    const rect: Rect = { ...frame, y: frame.y + 15, h: frame.h - 15 };
+    const wanted = seen(project, target, rect);
+    const changed = cropFrameTo(project, target, rect, "height");
+    assert.notEqual(changed, project, "il gesto si applica");
+    const area = changed.spreads[0].areas[0];
+    assert.equal(hasFreeLayout(area), false, "la pagina resta automatica");
+    assert.equal(area.free, undefined, "nessuna cornice libera");
+    assertProjectInvariants(changed, `maniglia in ${mode}`);
+    const item = findItem(changed, target)!.item;
+    assert.ok(item.shape && Math.abs(item.shape / (rect.w / rect.h) - 1) < 0.01, `la forma segue la cornice disegnata (${item.shape} vs ${rect.w / rect.h})`);
+    const now = cellOf(changed, target);
+    assert.ok(Math.abs(now.w / now.h / (rect.w / rect.h) - 1) < 0.01, "la foto ha il formato disegnato");
+    // si vede la stessa parte della foto, solo in scala
+    const after = seen(changed, target);
+    for (const key of ["x", "y", "w", "h"] as const) assert.ok(Math.abs(after[key] - wanted[key]) < 0.01, `stessa inquadratura: ${key} ${wanted[key]} → ${after[key]}`);
+    // le altre foto si sono adattate: quella sopra cambia misura e la riga in basso resta allineata
+    const topAfter = cellOf(changed, top);
+    assert.ok(Math.abs(topAfter.h - topBefore.h) > 1 || Math.abs(topAfter.w - topBefore.w) > 1, "la foto sopra si adatta");
+    const besideAfter = cellOf(changed, beside);
+    assert.ok(Math.abs(besideAfter.y - now.y) < 0.2 && Math.abs(besideAfter.h - now.h) < 0.2, `riga in basso allineata (${now.y},${now.h} / ${besideAfter.y},${besideAfter.h})`);
+  });
+}
+
+test("pagina automatica: Maiusc su un angolo tiene il formato e ingrandisce soltanto; oltre la foto non succede nulla", () => {
+  const { project, itemId } = album(3);
+  const frame = cellOf(project, itemId);
+  const same = cropFrameTo(project, itemId, { x: frame.x + frame.w * 0.1, y: frame.y + frame.h * 0.1, w: frame.w * 0.8, h: frame.h * 0.8 });
+  assert.notEqual(same, project);
+  assert.equal(hasFreeLayout(same.spreads[0].areas[0]), false);
+  assert.ok(findItem(same, itemId)!.item.zoom > 1.2, "zoom più alto");
+  assertProjectInvariants(same, "angolo con Maiusc");
+  assert.equal(cropFrameTo(project, itemId, { ...frame, w: frame.w * 1.6, h: frame.h * 1.6 }), project, "oltre la foto");
+});
+
+test("pagina automatica (fill): la maniglia laterale cambia la larghezza e si adatta la foto accanto, non quella sopra", () => {
+  const { project: start, spreadId } = album(3);
+  const project = setAreaStyle(start, spreadId, 0, { mode: "fill" });
+  const [top, target, beside] = project.spreads[0].areas[0].items.map((item) => item.id);
+  const frame = cellOf(project, target);
+  const changed = cropFrameTo(project, target, { ...frame, w: frame.w - 12 }, "width");
+  assert.equal(hasFreeLayout(changed.spreads[0].areas[0]), false);
+  assertProjectInvariants(changed, "maniglia laterale");
+  const now = cellOf(changed, target);
+  assert.ok(Math.abs(now.h - frame.h) < 0.2, "l'altezza resta");
+  assert.ok(now.w < frame.w - 5, "la foto si stringe");
+  assert.ok(cellOf(changed, beside).w > cellOf(project, beside).w + 5, "la foto accanto si allarga");
+  const topBefore = cellOf(project, top);
+  const topAfter = cellOf(changed, top);
+  assert.ok(Math.abs(topAfter.h - topBefore.h) < 0.2 && Math.abs(topAfter.w - topBefore.w) < 0.2, "la foto sopra non cambia");
 });
