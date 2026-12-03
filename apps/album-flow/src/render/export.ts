@@ -6,6 +6,8 @@ import { mediaIdsOfSpread, fontIdsOfSpread } from "../model/design";
 import { getMedia } from "../model/mediaStore";
 import { canvasMeasure, embeddedFontCss, loadFonts } from "./fonts";
 import { exportSpreadsWith, safeFileName, type ExportOptions, type ExportWriter } from "./export-core";
+import { lookOf } from "../model/colorLook";
+import { lookDataUrl } from "./lookImage";
 
 export { safeFileName, spreadFileName } from "./export-core";
 
@@ -21,7 +23,10 @@ export async function embedSpreadAssets(project: AlbumProjectV2, spread: AlbumSp
   const result = new Map<string, AlbumAssetV2>();
   for (const asset of project.assets) {
     if (!ids.has(asset.id)) continue;
-    const url = await assetToDataUrl(asset, maxDimension);
+    const plain = await assetToDataUrl(asset, maxDimension);
+    // Il look (LUT) entra nell'immagine incorporata; i cursori restano il filtro SVG che lo spread applica dopo, come a schermo.
+    const look = lookOf(project, asset.colorLook);
+    const url = plain && look && asset.colorLook ? (await lookDataUrl(plain, look, asset.colorLook.amount)) ?? plain : plain;
     result.set(asset.id, url ? { ...asset, previewUrl: url } : { ...asset, previewUrl: undefined });
   }
   return result;

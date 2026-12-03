@@ -58,6 +58,8 @@ import { EventDateBox, EventDateDialog } from "./EventDate";
 import { eventDateClues, fixTextDate, formatEventDay, ignoreDateMismatch, setEventDate, templateHasDate, textDateMismatches, type EventDateClues, type IsoDay } from "../model/eventDate";
 import { useStableCallbacks } from "../hooks/useStableCallbacks";
 import { useSimilarity } from "../hooks/useSimilarity";
+import { ColorLooksContext } from "../hooks/useLookSrc";
+import { setColorLook } from "../model/colorLook";
 import { addAlternatives, addAlternativesRefusal, chooseAlternative, cycleAlternative, spreadAlternatives, suggestForSpread, type CellAlternatives, type SpreadSuggestion } from "../model/similar";
 import { clearSimilarityOverrides, detachPhoto, joinPhotos, separatePhotos } from "../model/similarityOverrides";
 import { SUGGESTED_TAB } from "./LibraryDock";
@@ -217,6 +219,7 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   }, [notify, setHistory]);
 
   const assets = useMemo(() => new Map(project.assets.map((asset) => [asset.id, asset])), [project.assets]);
+  const colorLooks = useMemo(() => new Map((project.colorLooks ?? []).map((look) => [look.id, look])), [project.colorLooks]);
   const usage = useMemo(() => assetUsage(project), [project]);
   const count = project.spreads.length;
   const index = Math.min(spreadIndex, Math.max(count - 1, 0));
@@ -532,6 +535,15 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   /** Ritocco colore: cursori, abbinamento ai colori dello spread, scrittura sul file originale (dopo la conferma nel pannello) e ripristino. */
   const colorActions = useMemo<ColorEditorActions>(() => ({
     adjust: (assetId, adjust) => commit((p) => setColorAdjust(p, [assetId], adjust), `adj:${assetId}`),
+    look: (assetId, look, amount) => commit((p) => setColorLook(p, [assetId], look, amount), `look:${assetId}`),
+    lookToSpread: (assetId, look, amount) => {
+      const ids = spreadAssetIds(historyRef.current.present, spreadId);
+      if (!ids.includes(assetId)) return "Questa foto non è nello spread.";
+      const before = historyRef.current.present;
+      commit((p) => setColorLook(p, ids, look, amount));
+      if (historyRef.current.present === before) return "Tutte le foto dello spread hanno già questo look.";
+      return look ? `«${look.name}» applicato alle ${ids.length} foto dello spread.` : `Look tolto dalle ${ids.length} foto dello spread.`;
+    },
     match: async (assetId, scope) => {
       const now = historyRef.current.present;
       const ids = spreadAssetIds(now, spreadId);
@@ -545,6 +557,7 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
     save: async (assetId) => {
       const asset = historyRef.current.present.assets.find((candidate) => candidate.id === assetId);
       if (!asset?.absolutePath) return { ok: false, message: "Questa foto non ha un file sul disco." };
+      if (asset.colorLook) return { ok: false, message: "Con un look attivo la correzione resta nell'album: per ora sul file si scrivono solo i cursori." };
       if (!asset.colorAdjust) return { ok: false, message: "Non c'è nessuna correzione da scrivere." };
       const t = colorTransform(asset.colorAdjust);
       const result = await writeColorToFile(asset.absolutePath, { matrix: saturationMatrix(t.saturation).flat(), slope: t.slope, intercept: t.intercept });
@@ -1194,6 +1207,7 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   });
 
   return (
+    <ColorLooksContext.Provider value={colorLooks}>
     <div className="ws" data-testid="workspace" style={{ ["--dock-h" as string]: dockCollapsed ? "46px" : dockHeight !== null ? `${dockHeight}px` : "clamp(176px, 26vh, 300px)" }}>
       <header className="topbar">
         <button type="button" className="btn btn--ghost" onClick={onExit} aria-label="Torna ai progetti"><Icon name="chevronLeft" size={16} /> Album</button>
@@ -1428,6 +1442,7 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
       ) : null}
       {presenting ? <ClientPreview project={project} assets={assets} startIndex={index} onClose={() => setPresenting(false)} /> : null}
     </div>
+    </ColorLooksContext.Provider>
   );
 }
 

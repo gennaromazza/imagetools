@@ -308,6 +308,7 @@ export function Stage({ project, spread, spreadIndex, assets, activeArea, select
   const newShape = useNewFeature("forma-foto");
   const newBorder = useNewFeature("bordo-foto");
   const newColor = useNewFeature("ritocco-colore");
+  const newLook = useNewFeature("look-lut");
   const [colorFor, setColorFor] = useState<string | null>(null);
   const [borderFor, setBorderFor] = useState<string | null>(null);
   const [sliderFor, setSliderFor] = useState<string | null>(null);
@@ -376,8 +377,8 @@ export function Stage({ project, spread, spreadIndex, assets, activeArea, select
         <IconButton icon="eye" label="Guarda in grande (Spazio)" onClick={() => actions.viewItem(itemId)} size={16} />
         {asset ? (
           <div className="anchor">
-            <IconButton icon="colorAdjust" label={newColor.isNew ? "Ritocco colore: luminosità, contrasto, saturazione e abbinamento allo spread — novità" : "Ritocco colore: luminosità, contrasto, saturazione e abbinamento allo spread"} active={colorFor === itemId || !isNeutralAdjust(asset.colorAdjust)} onClick={() => { newColor.markSeen(); setColorFor(colorFor === itemId ? null : itemId); }} size={16} />
-            {newColor.isNew ? <span className="new-dot" aria-hidden="true" /> : null}
+            <IconButton icon="colorAdjust" label={newColor.isNew || newLook.isNew ? "Ritocco colore: look da LUT, luminosità, contrasto, saturazione e abbinamento allo spread — novità" : "Ritocco colore: look da LUT, luminosità, contrasto, saturazione e abbinamento allo spread"} active={colorFor === itemId || !isNeutralAdjust(asset.colorAdjust) || Boolean(asset.colorLook)} onClick={() => { newColor.markSeen(); newLook.markSeen(); setColorFor(colorFor === itemId ? null : itemId); }} size={16} />
+            {newColor.isNew || newLook.isNew ? <span className="new-dot" aria-hidden="true" /> : null}
             <Popover open={colorFor === itemId} onClose={() => setColorFor(null)} side="top" className="popover--color">
               <ColorEditor asset={asset} photosInSpread={new Set(spread.areas.flatMap((candidate) => candidate.items.map((item) => item.assetId))).size} canWriteFile={desktop && Boolean(asset.absolutePath) && /\.jpe?g$/i.test(asset.absolutePath ?? "")} actions={actions.color} />
             </Popover>

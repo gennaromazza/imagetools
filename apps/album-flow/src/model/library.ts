@@ -2,6 +2,7 @@ import type { AlbumAssetTag, AlbumAssetV2, AlbumSortKey, ColorLabel, PickStatus 
 import { removeItems } from "./items";
 import { alignChanged, touch, type Project } from "./project";
 import { withSimilarityCleaned } from "./similarityOverrides";
+import { removeUnusedLooks } from "./colorLook";
 
 const collator = new Intl.Collator("it", { numeric: true, sensitivity: "base" });
 
@@ -239,11 +240,11 @@ export function removeAssets(project: Project, assetIds: readonly string[]): Pro
   const cleaned = removeItems(project, itemIds);
   const { coverAssetId, ...withoutCover } = cleaned;
   const assets = cleaned.assets.filter((asset) => !doomed.has(asset.id));
-  return touch(withSimilarityCleaned({
+  return touch(removeUnusedLooks(withSimilarityCleaned({
     ...(coverAssetId && !doomed.has(coverAssetId) ? cleaned : withoutCover),
     assets,
     chapters: cleaned.chapters.map((chapter) => ({ ...chapter, assetIds: chapter.assetIds.filter((id) => !doomed.has(id)) })),
-  }));
+  })));
 }
 
 /**

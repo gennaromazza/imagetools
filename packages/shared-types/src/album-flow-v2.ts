@@ -209,9 +209,30 @@ export interface PhotoColorAdjust {
   tint?: number;
 }
 
+/**
+ * Un «look» colore caricato da una LUT 3D (.cube), per esempio un preset di Camera Raw convertito.
+ * La tabella è una griglia `size`×`size`×`size` di colori RGB, con il rosso che varia più in fretta (ordine del formato .cube),
+ * scritta come numeri a 16 bit little-endian (0-65535) codificati in base64. Il progetto conserva i look che usa, così si apre uguale su un altro PC.
+ */
+export interface AlbumColorLook {
+  /** Identificativo stabile, ricavato dal contenuto della tabella: la stessa LUT ha sempre lo stesso id. */
+  id: string;
+  name: string;
+  size: number;
+  table: string;
+}
+
+/** Look applicato a una foto, prima della correzione dei cursori. `amount` 0-100 = quanto del look si mescola alla foto. */
+export interface PhotoColorLook {
+  lookId: string;
+  amount: number;
+}
+
 export interface AlbumAssetV2 extends ImageAsset {
   /** Correzione colore (luminosità, contrasto, saturazione, temperatura, tinta) applicata a schermo e nell'esportazione; assente = foto com'è. */
   colorAdjust?: PhotoColorAdjust;
+  /** Look da LUT 3D applicato alla foto (a schermo e nell'esportazione), prima dei cursori; assente = nessun look. */
+  colorLook?: PhotoColorLook;
   /** Percorso assoluto sul disco quando la foto arriva dall'app desktop. */
   absolutePath?: string;
   /** Ordine scelto in Image Select Pro, se la foto arriva da lì. */
@@ -268,4 +289,6 @@ export interface AlbumProjectV2 {
   eventDate?: string;
   /** Date nei testi che il fotografo ha lasciato di proposito («Va bene così»): chiavi «idTesto|data scritta». */
   eventDateIgnored?: string[];
+  /** Look colore (LUT 3D) usati dalle foto del progetto; assente = nessuno. */
+  colorLooks?: AlbumColorLook[];
 }

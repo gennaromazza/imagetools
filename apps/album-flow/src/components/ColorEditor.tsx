@@ -1,11 +1,17 @@
-import { useEffect, useState } from "react";
-import type { AlbumAssetV2, PhotoColorAdjust } from "@photo-tools/shared-types";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { AlbumAssetV2, AlbumColorLook, PhotoColorAdjust } from "@photo-tools/shared-types";
+import { ColorLooksContext } from "../hooks/useLookSrc";
+import { useLookLibrary } from "../hooks/useLookLibrary";
 import { ADJUST_KEYS, ADJUST_LABELS, ADJUST_LIMIT, isNeutralAdjust, withAdjustValue } from "../model/colorAdjust";
 import { Icon } from "./icons";
 
 export interface ColorEditorActions {
   /** Cambia la correzione della foto (i cursori si fondono in un solo passo annullabile). */
   adjust: (assetId: string, adjust: PhotoColorAdjust | undefined) => void;
+  /** Applica (o toglie) un look da LUT alla foto, con la sua intensità (il cursore si fonde in un solo passo annullabile). */
+  look: (assetId: string, look: AlbumColorLook | undefined, amount: number) => void;
+  /** Lo stesso look, con la stessa intensità, a tutte le foto dello spread. Restituisce la frase da mostrare. */
+  lookToSpread: (assetId: string, look: AlbumColorLook | undefined, amount: number) => string;
   /** Avvicina i colori: la foto alle altre dello spread, oppure tutto lo spread. Restituisce la frase da mostrare. */
   match: (assetId: string, scope: "others" | "spread") => Promise<string>;
   /** Scrive la correzione sul file originale (solo dopo la conferma). Restituisce l'esito. */
@@ -31,6 +37,25 @@ interface ColorEditorProps {
 export function ColorEditor({ asset, photosInSpread, canWriteFile, actions }: ColorEditorProps) {
   const adjust = asset.colorAdjust;
   const neutral = isNeutralAdjust(adjust);
+  const projectLooks = useContext(ColorLooksContext);
+  const library = useLookLibrary();
+  const fileInput = useRef<HTMLInputElement>(null);
+  /** I tuoi look più quelli che il progetto ha portato con sé (per esempio da un altro computer). */
+  const allLooks = useMemo(() => {
+    const byId = new Map(library.looks.map((look) => [look.id, look]));
+    for (const look of projectLooks.values()) if (!byId.has(look.id)) byId.set(look.id, look);
+    return [...byId.values()];
+  }, [library.looks, projectLooks]);
+  const currentLook = asset.colorLook ? allLooks.find((look) => look.id === asset.colorLook?.lookId) : undefined;
+  const lookAmount = asset.colorLook?.amount ?? 100;
+  const inLibrary = currentLook ? library.looks.some((look) => look.id === currentLook.id) : false;
+
+  const loadCube = async (file: File | undefined) => {
+    if (!file) return;
+    const result = await library.importCube(file);
+    if (result.look) actions.look(asset.id, result.look, asset.colorLook?.lookId === result.look.id ? lookAmount : 100);
+    setNote(result.message);
+  };
   const [busy, setBusy] = useState<null | "others" | "spread" | "save" | "restore">(null);
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState("");
@@ -87,6 +112,46 @@ export function ColorEditor({ asset, photosInSpread, canWriteFile, actions }: Co
       })}
 
       <div className="coloredit__group">
+        <span className="coloredit__title">Look (LUT 3D)</span>
+        <div className="coloredit__row">
+          <select className="select select--sm coloredit__select" aria-label="Look della foto" value={currentLook?.id ?? ""} disabled={busy !== null}
+            onChange={(event) => actions.look(asset.id, allLooks.find((look) => look.id === event.target.value), lookAmount)}
+            title="Il look si applica prima dei cursori: luminosità, contrasto e gli altri lo ritoccano">
+            <option value="">Nessun look</option>
+            {allLooks.map((look) => <option key={look.id} value={look.id}>{look.name}{library.looks.some((candidate) => candidate.id === look.id) ? "" : " (da questo album)"}</option>)}
+          </select>
+          <button type="button" className="btn btn--sm" disabled={busy !== null} onClick={() => fileInput.current?.click()}
+            title="Carica un file .cube: per esempio il tuo preset di Camera Raw convertito in LUT 3D. Resta fra i tuoi look per tutti gli album.">
+            <Icon name="plus" size={14} /> Carica .cube…
+          </button>
+          <input ref={fileInput} type="file" accept=".cube" hidden onChange={(event) => { void loadCube(event.target.files?.[0]); event.target.value = ""; }} />
+        </div>
+        {currentLook ? (
+          <>
+            <label className="design__field" title="Quanto del look si mescola alla foto: 0 = foto com'è, 100 = look pieno. Doppio clic per tornare a 100.">
+              <span>Intensità</span>
+              <input type="range" min={0} max={100} step={1} value={lookAmount} aria-label="Intensità del look"
+                onChange={(event) => actions.look(asset.id, currentLook, Number(event.target.value))}
+                onDoubleClick={() => actions.look(asset.id, currentLook, 100)} />
+              <output>{lookAmount}%</output>
+            </label>
+            <div className="coloredit__row">
+              <button type="button" className="btn btn--sm" disabled={photosInSpread < 2 || busy !== null} onClick={() => setNote(actions.lookToSpread(asset.id, currentLook, lookAmount))}
+                title="Mette questo look, con la stessa intensità, a tutte le foto dello spread">
+                <Icon name="wand" size={14} /> Applica a tutto lo spread
+              </button>
+              {inLibrary ? (
+                <button type="button" className="btn btn--sm" disabled={busy !== null} onClick={() => { library.forget(currentLook.id); setNote(`«${currentLook.name}» tolto dai tuoi look. Le foto che lo usano lo conservano.`); }}
+                  title="Toglie il look dall'elenco dei tuoi look; le foto degli album che lo usano lo conservano">
+                  Togli dai miei look
+                </button>
+              ) : null}
+            </div>
+          </>
+        ) : allLooks.length === 0 ? <p className="small muted">Carica un file .cube per avere qui i tuoi look, con l'intensità regolabile.</p> : null}
+      </div>
+
+      <div className="coloredit__group">
         <span className="coloredit__title">Abbina ai colori dello spread</span>
         <div className="coloredit__row">
           <button type="button" className="btn btn--sm" disabled={photosInSpread < 2 || busy !== null} onClick={() => void run("others", () => actions.match(asset.id, "others"))}
@@ -103,7 +168,9 @@ export function ColorEditor({ asset, photosInSpread, canWriteFile, actions }: Co
 
       <div className="coloredit__group">
         <span className="coloredit__title">File originale</span>
-        {!canWriteFile ? (
+        {asset.colorLook ? (
+          <p className="small muted">Con un look la correzione resta nell'album e nell'esportazione: per ora «Salva sul file» scrive solo i cursori, quindi è disattivato finché c'è un look.</p>
+        ) : !canWriteFile ? (
           <p className="small muted">Le correzioni si vedono nell'album e nell'esportazione. Per scriverle sul file serve l'app desktop e una foto JPG.</p>
         ) : confirming ? (
           <div className="coloredit__confirm" role="alertdialog" aria-label="Conferma: sovrascrivi la foto">

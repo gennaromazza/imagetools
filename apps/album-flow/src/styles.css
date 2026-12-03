@@ -182,6 +182,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .coloredit__group { display: grid; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1)); }
 .coloredit__title { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
 .coloredit__row { display: flex; flex-wrap: wrap; gap: 6px; }
+.coloredit__select { flex: 1 1 140px; min-width: 0; }
+.coloredit__select option { background: var(--bg-elevated); }
 .coloredit__confirm { display: grid; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(184, 154, 99, 0.12); border: 1px solid rgba(184, 154, 99, 0.45); }
 .coloredit__note { margin: 0; color: var(--accent-bright); }
 .popover__title { font-weight: 600; font-size: 13px; }

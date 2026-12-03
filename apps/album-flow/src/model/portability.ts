@@ -3,6 +3,7 @@ import { SPLIT_MODES } from "../engine/geometry";
 import { leafIds, removeLeaf, validateTree } from "../engine/tree";
 import { MAX_ANGLE, MAX_ITEMS_PER_AREA, MAX_SHAPE, MAX_ZOOM, MIN_SHAPE, MIN_ZOOM, STYLE_LIMITS } from "./defaults";
 import { normalizeArea, type Project } from "./project";
+import { CUBE_MAX_GRID, lookTableLength } from "./colorLook";
 
 export const PROJECT_FORMAT = "filex-album-project";
 export const PROJECT_VERSION = 2;
@@ -126,6 +127,21 @@ function validateProject(value: unknown): asserts value is AlbumProjectV2 {
   oneOf(settings.sortKey, ["capture-time", "file-name", "selector-order", "manual"], "settings.sortKey");
   validateStyle(settings.defaultStyle, "settings.defaultStyle");
 
+  const lookIds = new Set<string>();
+  if (p.colorLooks !== undefined) {
+    for (const [index, raw] of list(p.colorLooks, "colorLooks").entries()) {
+      const look = record(raw, `colorLooks[${index}]`);
+      const id = text(look.id, `colorLooks[${index}].id`);
+      if (!SAFE_ID.test(id) || lookIds.has(id)) fail(`Look colore non valido o ripetuto: ${id}.`);
+      lookIds.add(id);
+      text(look.name, `colorLooks[${index}].name`, true);
+      const size = num(look.size, `colorLooks[${index}].size`, 2, CUBE_MAX_GRID);
+      if (!Number.isInteger(size)) fail(`colorLooks[${index}].size: la griglia deve essere un numero intero.`);
+      const table = text(look.table, `colorLooks[${index}].table`);
+      if (table.length !== lookTableLength(size) || !/^[A-Za-z0-9+/]+=*$/.test(table)) fail(`La tabella del look «${String(look.name)}» è rovinata.`);
+    }
+  }
+
   const assetIds = new Set<string>();
   for (const [index, raw] of list(p.assets, "assets").entries()) {
     const asset = record(raw, `assets[${index}]`);
@@ -146,6 +162,11 @@ function validateProject(value: unknown): asserts value is AlbumProjectV2 {
     if (asset.colorAdjust !== undefined) {
       const adjust = record(asset.colorAdjust, `assets[${index}].colorAdjust`);
       for (const key of ["brightness", "contrast", "saturation", "temperature", "tint"]) optionalNumber(adjust[key], `assets[${index}].colorAdjust.${key}`, -100, 100);
+    }
+    if (asset.colorLook !== undefined) {
+      const look = record(asset.colorLook, `assets[${index}].colorLook`);
+      if (!lookIds.has(text(look.lookId, `assets[${index}].colorLook.lookId`))) fail("Una foto usa un look colore che non è nel progetto.");
+      num(look.amount, `assets[${index}].colorLook.amount`, 0, 100);
     }
   }
 

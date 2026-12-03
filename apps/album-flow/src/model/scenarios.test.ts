@@ -12,6 +12,7 @@ import { addTextStack, overlaysOf } from "./design";
 import { fixTextDate, ignoreDateMismatch, setEventDate, textDateMismatches } from "./eventDate";
 import { assertProjectInvariants, makeProject } from "./fixtures";
 import { setColorAdjust } from "./colorOps";
+import { lookFromCube, parseCube, setColorLook } from "./colorLook";
 import { cropFrameTo, visibleFrame } from "./freeCrop";
 import { makeAreaFree, restoreAutomatic, setAreaLocked } from "./layoutLock";
 import { applyImport, dedupeRawJpgPairs, planImport, type ImportCandidate } from "./import";
@@ -321,6 +322,15 @@ const FUZZ_TEMPLATES = [
   sanitizeTemplate({ id: "f4", name: "Quattro in griglia", kind: "tree", target: "page", shape: { kind: "split", dir: "column", ratio: 0.5, first: { kind: "split", dir: "row", ratio: 0.5, first: { kind: "leaf", itemId: "0" }, second: { kind: "leaf", itemId: "1" } }, second: { kind: "split", dir: "row", ratio: 0.5, first: { kind: "leaf", itemId: "2" }, second: { kind: "leaf", itemId: "3" } } }, createdAt: "x" })!,
 ];
 
+/** Due look piccoli per il fuzz: identità e uno più caldo. */
+const FUZZ_LOOKS = [(r: number, g: number, b: number) => [r, g, b], (r: number, g: number, b: number) => [Math.min(1, r * 1.1), g, b * 0.9]].map((color, index) => {
+  const lines = ["LUT_3D_SIZE 3"];
+  for (let b = 0; b < 3; b += 1) for (let g = 0; g < 3; g += 1) for (let r = 0; r < 3; r += 1) lines.push(color(r / 2, g / 2, b / 2).join(" "));
+  const parsed = parseCube(lines.join("\n"), `fuzz-${index}.cube`);
+  if (!parsed.ok) throw new Error(parsed.message);
+  return lookFromCube(parsed);
+});
+
 const OPERATIONS: Operation[] = [
   { name: "applica un template", run: (p, r) => { const spread = maybe(r, p.spreads); if (!spread) return p; const areaIndex = Math.floor(r() * spread.areas.length); const match = pick(r, [undefined, ...matchTemplates(p, spread, areaIndex, FUZZ_TEMPLATES)]); return match ? applyTemplate(p, spread.id, areaIndex, match.template, match.order) : p; } },
   { name: "bordo di una foto", run: (p, r) => { const entry = maybe(r, itemsOf(p)); return entry ? setItemBorder(p, entry.item.id, r() < 0.2 ? { cm: null, color: null } : { cm: r() * 1.6, color: pick(r, ["#000000", "#ffffff", "#aa2233"]) }) : p; } },
@@ -329,6 +339,7 @@ const OPERATIONS: Operation[] = [
   { name: "gesti di gruppo (frecce, allinea, distribuisci)", run: (p, r) => { const spread = maybe(r, p.spreads); const ids = spread ? spread.areas.flatMap((area) => area.items.map((item) => item.id)).filter(() => r() < 0.7) : []; if (ids.length === 0) return p; const kind = Math.floor(r() * 3); return kind === 0 ? nudgeFrames(p, ids, (r() - 0.5) * 40, (r() - 0.5) * 40) : kind === 1 ? alignFrames(p, ids, pick(r, ["left", "hcenter", "right", "top", "vcenter", "bottom"] as const)) : distributeFrames(p, ids, r() < 0.5 ? "x" : "y"); } },
   { name: "copia di foto libere trascinando", run: (p, r) => { const entry = maybe(r, itemsOf(p)); const rect = entry ? areaGeometry(p, entry.spread, entry.areaIndex).cells.find((cell) => cell.itemId === entry.item.id)?.rect : undefined; return entry && rect ? duplicateFrames(p, [{ id: entry.item.id, rect: { ...rect, x: rect.x + (r() - 0.5) * 80, y: rect.y + (r() - 0.5) * 80 } }]) : p; } },
   { name: "cornice davanti o dietro", run: (p, r) => { const entry = maybe(r, itemsOf(p)); return entry ? reorderFrame(p, entry.item.id, r() < 0.5 ? "front" : "back") : p; } },
+  { name: "look colore (LUT) su una o più foto", run: (p, r) => { const ids = p.assets.filter(() => r() < 0.3).map((asset) => asset.id); return ids.length ? setColorLook(p, ids, r() < 0.25 ? undefined : pick(r, FUZZ_LOOKS), Math.round(r() * 120) - 10) : p; } },
   { name: "correzione colore di una foto", run: (p, r) => { const asset = maybe(r, p.assets); const v = () => (r() - 0.5) * 240; return asset ? setColorAdjust(p, [asset.id], r() < 0.25 ? undefined : { brightness: v(), contrast: v(), saturation: v(), temperature: v(), tint: v() }) : p; } },
   { name: "riempi spread", run: (p, r) => { const spread = maybe(r, p.spreads); return spread ? fillSpread(p, spread.id, 1 + Math.floor(r() * 4)) : p; } },
   // Foto simili e momenti: correzioni ai gruppi, varianti nella cella, Auto Build e riempimento con l'analisi della libreria.
