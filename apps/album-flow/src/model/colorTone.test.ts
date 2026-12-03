@@ -1,9 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyTone, gradeTable, GRADE_SIZE, isNeutralTone, sameTone, sanitizeTone, setColorTone, toneKey } from "./colorTone";
-import { copyColorCorrection } from "./colorOps";
+import { applyTone, CURVE_MAX_POINTS, curveTable, gradeTable, GRADE_SIZE, isNeutralTone, sameTone, sanitizeCurve, sanitizeTone, setColorTone, toneKey } from "./colorTone";
+import { albumAssetIds, chapterAssetIds, colorClipOf, COLOR_PARTS, copyColorCorrection, pasteColor, setColorAdjust } from "./colorOps";
+import { applyTransform, colorTransform } from "./colorAdjust";
+import { clippingMask, finishPixels, histogramOf, whiteBalanceFor } from "./colorPixels";
 import { decodeLook, lookFromCube, parseCube, sampleLook } from "./colorLook";
 import { assertProjectInvariants, makeProject } from "./fixtures";
+import { assignAssets, createChapter } from "./chapters";
+import { autoBuildAlbum, DEFAULT_AUTO_BUILD } from "./autobuild";
 import { parseAlbumProject, serializeAlbumProject } from "./portability";
 
 const luma = ([r, g, b]: readonly number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -105,4 +109,116 @@ test("setColorTone e copyColorCorrection: si applica, si copia a pagine e spread
   const unknown = JSON.parse(serializeAlbumProject(all));
   (unknown.project ?? unknown).assets[0].colorTone.mixer.verdino = { hue: 1 };
   assert.throws(() => parseAlbumProject(JSON.stringify(unknown)), "colore sconosciuto");
+});
+
+test("Bianchi, Neri e Vividezza: estremi spostati, curva monotona, la vividezza rispetta i colori già saturi", () => {
+  close(luma(applyTone(1, 1, 1, { whites: -100 })), 0.8, 0.01, "bianco abbassato");
+  close(luma(applyTone(0, 0, 0, { blacks: 100 })), 0.2, 0.01, "nero alzato");
+  close(luma(applyTone(1, 1, 1, { whites: 100 })), 1, 0.002, "bianco al massimo");
+  for (const tone of [{ whites: 100 }, { whites: -100 }, { blacks: 100 }, { blacks: -100 }]) {
+    let previous = -1;
+    for (let i = 0; i <= 100; i += 1) {
+      const value = luma(applyTone(i / 100, i / 100, i / 100, tone));
+      assert.ok(value >= previous - 1e-9, `curva monotona con ${JSON.stringify(tone)} a ${i}`);
+      previous = value;
+    }
+  }
+  const spread = ([r, g, b]: readonly number[]) => Math.max(r, g, b) - Math.min(r, g, b);
+  const dull: [number, number, number] = [0.45, 0.5, 0.6], vivid: [number, number, number] = [0.1, 0.2, 0.9];
+  const dullGain = spread(applyTone(...dull, { vibrance: 100 })) / spread(dull);
+  const vividGain = spread(applyTone(...vivid, { vibrance: 100 })) / spread(vivid);
+  assert.ok(dullGain > 1.3, "la vividezza ravviva i colori spenti");
+  assert.ok(dullGain > vividGain + 0.3, "e tocca meno, in proporzione, quelli già saturi");
+  const grey = applyTone(0.5, 0.5, 0.5, { vibrance: 100 });
+  close(spread(grey), 0, 0.002, "i grigi restano grigi");
+});
+
+test("Curva di viraggio: punti puliti, diagonale = nessuna curva, interpolazione monotona, canali separati", () => {
+  assert.equal(sanitizeCurve([0, 0, 255, 255]), undefined);
+  assert.equal(sanitizeCurve([0, 0, 128, 128, 255, 255]), undefined);
+  assert.deepEqual(sanitizeCurve([128.4, 160, 64, 50]), [0, 0, 64, 50, 128, 160, 255, 255]);
+  assert.deepEqual(sanitizeCurve([64, 50, 64, 90, 300, -5]), [0, 0, 64, 90, 255, 0], "a parità di x vale l'ultimo punto; gli estremi si possono spostare");
+  const many = Array.from({ length: 40 }, (_, i) => [i * 6 + 3, i * 6 + 10]).flat();
+  assert.ok((sanitizeCurve(many)?.length ?? 0) <= CURVE_MAX_POINTS * 2, "al massimo 16 punti");
+  const table = curveTable([0, 0, 64, 40, 192, 220, 255, 255]);
+  assert.equal(table.length, 256);
+  for (let i = 1; i < 256; i += 1) assert.ok(table[i] >= table[i - 1] - 1e-6, `monotona a ${i}`);
+  close(table[64], 40 / 255, 0.002, "passa dal punto");
+  const darker = applyTone(0.5, 0.5, 0.5, { curve: { rgb: [0, 0, 128, 90, 255, 255] } });
+  assert.ok(darker[0] < 0.4 && Math.abs(darker[0] - darker[2]) < 0.002, "la curva RGB scurisce senza tingere");
+  const red = applyTone(0.5, 0.5, 0.5, { curve: { red: [0, 0, 128, 170, 255, 255] } });
+  assert.ok(red[0] > 0.6 && Math.abs(red[1] - 0.5) < 0.002, "la curva del rosso tocca solo il rosso");
+  assert.deepEqual(sanitizeTone({ curve: { rgb: [0, 0, 255, 255], green: [0, 20, 255, 255] } }), { curve: { green: [0, 20, 255, 255] } });
+});
+
+test("Bianco e nero: grigi in uscita, il mixer B/N schiarisce solo il colore scelto, il color grading può virare", () => {
+  const sky: [number, number, number] = [0.2, 0.4, 0.9], grass: [number, number, number] = [0.3, 0.7, 0.2];
+  const plain = applyTone(...sky, { mono: {} });
+  close(plain[0], plain[1], 0.002, "grigio"); close(plain[1], plain[2], 0.002, "grigio");
+  const darkSky = applyTone(...sky, { mono: { mix: { blue: -100 } } });
+  assert.ok(darkSky[0] < plain[0] - 0.05, "cielo più scuro col blu in basso");
+  close(applyTone(...grass, { mono: { mix: { blue: -100 } } })[0], applyTone(...grass, { mono: {} })[0], 0.01, "il prato non cambia");
+  const toned = applyTone(0.2, 0.2, 0.2, { mono: {}, grading: { shadows: { hue: 30, saturation: 80 } } });
+  assert.ok(toned[0] > toned[2], "ombre virate al caldo");
+  assert.deepEqual(sanitizeTone({ mono: { mix: { red: 0 } } }), { mono: {} });
+  assert.ok(!isNeutralTone({ mono: {} }), "il bianco e nero da solo è una correzione");
+});
+
+test("Copia e incolla: solo le parti scelte, le altre restano; capitolo e album; salvataggio fedele", () => {
+  const photos = makeProject(12);
+  const withChapters = createChapter(createChapter(photos, "Cerimonia"), "Festa");
+  const [ceremony, party] = withChapters.chapters.map((chapter) => chapter.id);
+  const assigned = assignAssets(assignAssets(withChapters, photos.assets.slice(0, 6).map((asset) => asset.id), ceremony), photos.assets.slice(6).map((asset) => asset.id), party);
+  const base = autoBuildAlbum(assigned, { ...DEFAULT_AUTO_BUILD, photosPerArea: 2 });
+  const ids = albumAssetIds(base);
+  assert.ok(ids.length >= 3, "servono foto nell'album");
+  const [a, b, c] = ids;
+  let project = setColorTone(base, [a], { shadows: 30, whites: 20, curve: { rgb: [0, 0, 128, 100, 255, 255] }, mono: { mix: { red: 20 } }, grading: { highlights: { hue: 40, saturation: 30 } } });
+  project = setColorAdjust(project, [a], { temperature: 25 });
+  project = setColorTone(project, [b], { vibrance: 40, grading: { shadows: { hue: 200, saturation: 50 } } });
+  const clip = colorClipOf(project, a)!;
+  const pasted = pasteColor(project, [b, c], clip, ["base", "curve"]);
+  assertProjectInvariants(pasted);
+  const toneB = pasted.assets.find((asset) => asset.id === b)!.colorTone!;
+  assert.equal(toneB.shadows, 30); assert.equal(toneB.whites, 20); assert.equal(toneB.vibrance, undefined, "base sostituita per intero");
+  assert.deepEqual(toneB.curve, { rgb: [0, 0, 128, 100, 255, 255] });
+  assert.deepEqual(toneB.grading, { shadows: { hue: 200, saturation: 50 } }, "il color grading non scelto resta");
+  assert.equal(toneB.mono, undefined, "il bianco e nero non scelto non arriva");
+  assert.equal(pasted.assets.find((asset) => asset.id === c)!.colorAdjust?.temperature, 25, "la base porta anche la temperatura");
+  assert.equal(pasteColor(project, [b], clip, []), project, "senza parti non cambia nulla");
+  const all = pasteColor(project, [c], clip, COLOR_PARTS);
+  assert.ok(sameTone(all.assets.find((asset) => asset.id === c)!.colorTone, clip.tone), "tutte le parti = stessa correzione");
+  const reread = parseAlbumProject(serializeAlbumProject(all));
+  assert.ok(sameTone(reread.assets.find((asset) => asset.id === c)!.colorTone, clip.tone), "si salva e si rilegge");
+  const chapter = base.chapters.find((candidate) => candidate.assetIds.includes(a));
+  assert.ok(chapter, "la prima foto ha un capitolo");
+  const inChapter = chapterAssetIds(base, a);
+  assert.ok(inChapter.length > 1 && inChapter.length < ids.length, "il capitolo è una parte dell'album");
+  assert.ok(inChapter.every((id) => chapter!.assetIds.includes(id) && ids.includes(id)), "solo foto del capitolo nell'album");
+  assert.deepEqual(chapterAssetIds(base, "nessuna"), []);
+});
+
+test("Foto finita: istogramma, luci bruciate e ombre chiuse, contagocce del bianco", () => {
+  const pixels = new Uint8ClampedArray([255, 255, 255, 255, 0, 0, 0, 255, 128, 128, 128, 255, 10, 10, 10, 0]);
+  const histogram = histogramOf(pixels);
+  assert.equal(histogram.total, 3, "i trasparenti non contano");
+  assert.equal(histogram.clippedHigh, 1); assert.equal(histogram.clippedLow, 1);
+  assert.equal(histogram.red[128], 1);
+  const mask = clippingMask(pixels, { high: true, low: false });
+  assert.equal(mask[3], 255); assert.equal(mask[7], 0, "ombre non richieste");
+  const both = clippingMask(pixels, { high: true, low: true });
+  assert.equal(both[7], 255); assert.equal(both[11], 0, "il grigio resta trasparente");
+  const finished = new Uint8ClampedArray([100, 100, 100, 255]);
+  finishPixels(finished, null, { brightness: 50 });
+  assert.ok(finished[0] > 100, "i cursori lineari si applicano");
+  for (const sample of [[0.6, 0.5, 0.42], [0.45, 0.5, 0.6], [0.5, 0.45, 0.5]] as Array<[number, number, number]>) {
+    const adjust = whiteBalanceFor(sample, { contrast: 20 });
+    assert.ok(adjust, `contagocce su ${sample}`);
+    assert.equal(adjust!.contrast, 20, "gli altri cursori restano");
+    const [r, g, b] = applyTransform(...sample, colorTransform(adjust));
+    close(r, g, 0.012, `neutro r/g su ${sample}`); close(g, b, 0.012, `neutro g/b su ${sample}`);
+  }
+  assert.equal(whiteBalanceFor([0.4, 0.5, 0.72], undefined)?.temperature, 100, "un blu forte arriva al massimo del cursore");
+  assert.equal(whiteBalanceFor([0.005, 0.005, 0.005], undefined), null, "troppo scuro");
+  assert.equal(whiteBalanceFor([1, 1, 1], undefined), null, "bruciato");
 });

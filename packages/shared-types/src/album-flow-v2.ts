@@ -253,9 +253,24 @@ export interface PhotoBandMix {
 export interface PhotoColorTone {
   highlights?: number;
   shadows?: number;
+  /** Punto di bianco e di nero, come in Lightroom (-100..100). */
+  whites?: number;
+  blacks?: number;
+  /** Vividezza: satura di più i colori spenti e protegge la pelle (-100..100). */
+  vibrance?: number;
+  /**
+   * Curva di viraggio: coppie piatte ingresso/uscita 0-255 (`[x0, y0, x1, y1, …]`, ingressi crescenti, dal punto 0 al punto 255),
+   * sulla luminosità di tutti i canali (`rgb`) e per singolo canale. Campo assente o diagonale = nessun effetto.
+   */
+  curve?: Partial<Record<PhotoCurveChannel, number[]>>;
   grading?: Partial<Record<PhotoToneRange, PhotoGrade>>;
   mixer?: Partial<Record<PhotoColorBand, PhotoBandMix>>;
+  /** Bianco e nero della foto, con il contributo di ogni colore al grigio (-100..100); il Mixer colori non vale più, il Color grading sì (viraggio). */
+  mono?: { mix?: Partial<Record<PhotoColorBand, number>> };
 }
+
+/** Canali della curva di viraggio. */
+export type PhotoCurveChannel = "rgb" | "red" | "green" | "blue";
 
 export interface AlbumAssetV2 extends ImageAsset {
   /** Luci, ombre, color grading e mixer colori (a schermo e nell'esportazione); assente = nessuna correzione di questo tipo. */

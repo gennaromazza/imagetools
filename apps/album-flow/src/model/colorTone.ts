@@ -1,18 +1,23 @@
-import type { PhotoBandMix, PhotoColorBand, PhotoColorTone, PhotoGrade, PhotoToneRange } from "@photo-tools/shared-types";
+import type { PhotoBandMix, PhotoColorBand, PhotoColorTone, PhotoCurveChannel, PhotoGrade, PhotoToneRange } from "@photo-tools/shared-types";
 import { sampleLook } from "./colorLook";
 import { touch, type Project } from "./project";
 
 /**
- * Correzioni non lineari stile Lightroom: Luci e Ombre, Color grading (tinta per ombre, mezzitoni e luci) e Mixer colori (per colore).
+ * Correzioni non lineari stile Lightroom: Luci, Ombre, Bianchi, Neri, Vividezza, Curva di viraggio, Bianco e nero, Mixer colori e Color grading.
  * Lavorano sui valori sRGB (0-1) di ogni pixel, dopo il look e prima dei cursori lineari, sempre in quest'ordine:
- *   1. Luci e Ombre: una curva della luminanza che non si inverte mai; il colore del pixel resta lo stesso, cambia solo quanto è chiaro;
- *   2. Color grading: una spinta di colore a luminanza zero, pesata sull'intervallo tonale (la luminosità resta quella);
- *   3. Mixer colori: tonalità, saturazione e luminanza degli otto colori, con passaggi morbidi fra colori vicini e nessun effetto sui grigi.
+ *   1. Luci, Ombre, Bianchi e Neri: una curva della luminanza che non si inverte mai; il colore del pixel resta lo stesso, cambia solo quanto è chiaro;
+ *   2. Curva di viraggio: quella di tutti i canali, poi quelle di rosso, verde e blu;
+ *   3. Bianco e nero (con il contributo di ogni colore) oppure Mixer colori (tonalità, saturazione e luminanza degli otto colori,
+ *      con passaggi morbidi fra colori vicini e nessun effetto sui grigi) e Vividezza;
+ *   4. Color grading: una spinta di colore a luminanza zero, pesata sull'intervallo tonale; per ultimo, così colora anche il bianco e nero.
  * Il look e queste correzioni si fondono in una sola LUT 3D per foto ({@link gradeTable}): stesso calcolo a schermo e nell'esportazione.
  */
 
 export const TONE_LIMIT = 100;
 export const TONE_RANGES: readonly PhotoToneRange[] = ["shadows", "midtones", "highlights"];
+export const CURVE_CHANNELS: readonly PhotoCurveChannel[] = ["rgb", "red", "green", "blue"];
+/** Punti della curva: da 2 (gli estremi) a 16. */
+export const CURVE_MAX_POINTS = 16;
 export const COLOR_BANDS: readonly PhotoColorBand[] = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"];
 const BAND_KEYS = ["hue", "saturation", "luminance"] as const;
 
@@ -44,6 +49,10 @@ export function sanitizeTone(value: PhotoColorTone | undefined | null): PhotoCol
   const shadows = snap(value.shadows ?? 0);
   if (highlights) out.highlights = highlights;
   if (shadows) out.shadows = shadows;
+  for (const key of ["whites", "blacks", "vibrance"] as const) { const next = snap(value[key] ?? 0); if (next) out[key] = next; }
+  const curve: Partial<Record<PhotoCurveChannel, number[]>> = {};
+  for (const channel of CURVE_CHANNELS) { const points = sanitizeCurve(value.curve?.[channel]); if (points) curve[channel] = points; }
+  if (Object.keys(curve).length) out.curve = curve;
   const grading: Partial<Record<PhotoToneRange, PhotoGrade>> = {};
   for (const range of TONE_RANGES) {
     const grade = value.grading?.[range];
@@ -60,7 +69,33 @@ export function sanitizeTone(value: PhotoColorTone | undefined | null): PhotoCol
     if (Object.keys(clean).length) mixer[band] = clean;
   }
   if (Object.keys(mixer).length) out.mixer = mixer;
+  if (value.mono) {
+    const mix: Partial<Record<PhotoColorBand, number>> = {};
+    for (const band of COLOR_BANDS) { const next = snap(value.mono.mix?.[band] ?? 0); if (next) mix[band] = next; }
+    out.mono = Object.keys(mix).length ? { mix } : {};
+  }
   return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * Una curva ripulita: coppie intere 0-255, ingressi crescenti senza doppioni, estremi 0 e 255 sempre presenti, al massimo
+ * {@link CURVE_MAX_POINTS} punti. `undefined` se è la diagonale (nessun effetto) o se non si legge.
+ */
+export function sanitizeCurve(points: readonly number[] | undefined | null): number[] | undefined {
+  if (!points || points.length < 4) return undefined;
+  const pairs: Array<[number, number]> = [];
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    const x = Math.round(clampTo(finite(points[i]), 0, 255)), y = Math.round(clampTo(finite(points[i + 1]), 0, 255));
+    pairs.push([x, y]);
+  }
+  pairs.sort((a, b) => a[0] - b[0]);
+  const unique: Array<[number, number]> = [];
+  for (const pair of pairs) if (!unique.length || unique[unique.length - 1][0] !== pair[0]) unique.push(pair); else unique[unique.length - 1] = pair;
+  if (unique[0][0] !== 0) unique.unshift([0, 0]);
+  if (unique[unique.length - 1][0] !== 255) unique.push([255, 255]);
+  const kept = unique.length > CURVE_MAX_POINTS ? [...unique.slice(0, CURVE_MAX_POINTS - 1), unique[unique.length - 1]] : unique;
+  if (kept.every(([x, y]) => x === y)) return undefined;
+  return kept.flat();
 }
 
 export const isNeutralTone = (value: PhotoColorTone | undefined | null): boolean => sanitizeTone(value) === undefined;
@@ -80,24 +115,76 @@ const SHADOW_BELL = (l: number) => 28.94 * l * l * (1 - l) ** 3;
 const LIGHT_BELL = (l: number) => 28.94 * l ** 3 * (1 - l) ** 2;
 const CURVE_STEPS = 1024;
 
+/** Bianchi e Neri spostano gli estremi: al massimo di un quinto della scala, con un effetto che scende morbido verso il centro. */
+const ENDS_AMPLITUDE = 0.2;
 const curves = new Map<string, Float32Array>();
 
-/** La curva della luminanza per Luci e Ombre, campionata e resa monotona (una curva che si inverte darebbe aloni). */
-function toneCurve(shadows: number, highlights: number): Float32Array {
-  const key = `${shadows}|${highlights}`;
+/** La curva della luminanza per Luci, Ombre, Bianchi e Neri, campionata e resa monotona (una curva che si inverte darebbe aloni). */
+function toneCurve(tone: PhotoColorTone): Float32Array {
+  const shadows = (tone.shadows ?? 0) / TONE_LIMIT, highlights = (tone.highlights ?? 0) / TONE_LIMIT;
+  const whites = (tone.whites ?? 0) / TONE_LIMIT, blacks = (tone.blacks ?? 0) / TONE_LIMIT;
+  const key = `${shadows}|${highlights}|${whites}|${blacks}`;
   const hit = curves.get(key);
   if (hit) return hit;
   const curve = new Float32Array(CURVE_STEPS + 1);
   let previous = 0;
   for (let i = 0; i <= CURVE_STEPS; i += 1) {
     const l = i / CURVE_STEPS;
-    const value = unit(l + TONE_AMPLITUDE * ((shadows / TONE_LIMIT) * SHADOW_BELL(l) + (highlights / TONE_LIMIT) * LIGHT_BELL(l)));
+    const bells = TONE_AMPLITUDE * (shadows * SHADOW_BELL(l) + highlights * LIGHT_BELL(l));
+    const ends = ENDS_AMPLITUDE * (whites * l ** 3 + blacks * (1 - l) ** 3);
+    const value = unit(l + bells + ends);
     previous = i === 0 ? value : Math.max(previous, value);
     curve[i] = previous;
   }
   if (curves.size > 64) curves.clear();
   curves.set(key, curve);
   return curve;
+}
+
+const pointCurves = new Map<string, Float32Array>();
+
+/**
+ * La curva di viraggio come tabella di 256 valori (0-1), con un'interpolazione morbida che non oscilla tra i punti
+ * (Fritsch-Carlson): fra due punti che salgono la curva sale sempre, come in Lightroom.
+ */
+export function curveTable(points: readonly number[]): Float32Array {
+  const key = points.join(",");
+  const hit = pointCurves.get(key);
+  if (hit) return hit;
+  const xs: number[] = [], ys: number[] = [];
+  for (let i = 0; i + 1 < points.length; i += 2) { xs.push(points[i]); ys.push(points[i + 1]); }
+  const n = xs.length;
+  const slopes: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) slopes.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+  const tangents = new Array<number>(n);
+  tangents[0] = slopes[0];
+  tangents[n - 1] = slopes[n - 2];
+  for (let i = 1; i < n - 1; i += 1) tangents[i] = slopes[i - 1] * slopes[i] <= 0 ? 0 : (slopes[i - 1] + slopes[i]) / 2;
+  for (let i = 0; i < n - 1; i += 1) {
+    if (slopes[i] === 0) { tangents[i] = 0; tangents[i + 1] = 0; continue; }
+    const a = tangents[i] / slopes[i], b = tangents[i + 1] / slopes[i];
+    const h = a * a + b * b;
+    if (h > 9) { const t = 3 / Math.sqrt(h); tangents[i] = t * a * slopes[i]; tangents[i + 1] = t * b * slopes[i]; }
+  }
+  const table = new Float32Array(256);
+  let segment = 0;
+  for (let x = 0; x < 256; x += 1) {
+    while (segment < n - 2 && x > xs[segment + 1]) segment += 1;
+    const x0 = xs[segment], x1 = xs[segment + 1], width = x1 - x0;
+    const t = width > 0 ? (x - x0) / width : 0;
+    const t2 = t * t, t3 = t2 * t;
+    const y = (2 * t3 - 3 * t2 + 1) * ys[segment] + (t3 - 2 * t2 + t) * width * tangents[segment] + (-2 * t3 + 3 * t2) * ys[segment + 1] + (t3 - t2) * width * tangents[segment + 1];
+    table[x] = unit(y / 255);
+  }
+  if (pointCurves.size > 64) pointCurves.clear();
+  pointCurves.set(key, table);
+  return table;
+}
+
+function readTable(table: Float32Array, value: number): number {
+  const position = unit(value) * 255;
+  const index = Math.min(Math.floor(position), 254);
+  return table[index] + (table[index + 1] - table[index]) * (position - index);
 }
 
 function readCurve(curve: Float32Array, l: number): number {
@@ -160,6 +247,10 @@ function bandWeights(hue: number): Array<[PhotoColorBand, number]> {
 const MIX_HUE = 30;
 /** Spostamento di luminosità massimo del mixer. */
 const MIX_LIGHT = 0.3;
+/** Quanto un colore del mixer B/N schiarisce o scurisce il suo grigio al massimo. */
+const MONO_STRENGTH = 0.6;
+/** Spinta della Vividezza su un colore spento. */
+const VIBRANCE_STRENGTH = 1.2;
 
 /** Un pixel (0-1) attraverso Luci/Ombre, Color grading e Mixer colori. */
 export function applyTone(r: number, g: number, b: number, value: PhotoColorTone | undefined | null): [number, number, number] {
@@ -171,12 +262,62 @@ export function applyTone(r: number, g: number, b: number, value: PhotoColorTone
 /** Il calcolo vero, su una correzione già ripulita (nella costruzione della tabella si ripulisce una volta sola). */
 function toneStep(tone: PhotoColorTone, r0: number, g0: number, b0: number): [number, number, number] {
   let r = r0, g = g0, b = b0;
-  if (tone.shadows || tone.highlights) {
+  // 1. Luci, Ombre, Bianchi, Neri: cambia solo quanto è chiaro il pixel, non il suo colore.
+  if (tone.shadows || tone.highlights || tone.whites || tone.blacks) {
     const l = luma(r, g, b);
-    const next = readCurve(toneCurve(tone.shadows ?? 0, tone.highlights ?? 0), l);
+    const next = readCurve(toneCurve(tone), l);
     if (l > 1e-4) { const k = next / l; r = unit(r * k); g = unit(g * k); b = unit(b * k); }
     else { r = g = b = next; }
   }
+  // 2. Curva di viraggio: prima quella di tutti i canali, poi quelle dei singoli canali.
+  if (tone.curve) {
+    const all = tone.curve.rgb ? curveTable(tone.curve.rgb) : null;
+    if (all) { r = readTable(all, r); g = readTable(all, g); b = readTable(all, b); }
+    if (tone.curve.red) r = readTable(curveTable(tone.curve.red), r);
+    if (tone.curve.green) g = readTable(curveTable(tone.curve.green), g);
+    if (tone.curve.blue) b = readTable(curveTable(tone.curve.blue), b);
+  }
+  if (tone.mono) {
+    // 3a. Bianco e nero: ogni colore schiarisce o scurisce il suo grigio (come il mixer B/N di Lightroom).
+    const [h, s] = rgbToHsl(r, g, b);
+    let gray = luma(r, g, b);
+    if (s > 0 && tone.mono.mix) {
+      let shift = 0;
+      for (const [band, weight] of bandWeights(h)) shift += weight * ((tone.mono.mix[band] ?? 0) / TONE_LIMIT);
+      gray = unit(gray * (1 + shift * MONO_STRENGTH * Math.min(1, s * 2)));
+    }
+    r = g = b = gray;
+  } else {
+    // 3b. Mixer colori e Vividezza.
+    if (tone.mixer) {
+      const [h, s, l] = rgbToHsl(r, g, b);
+      if (s > 0) {
+        let hueShift = 0, satShift = 0, lightShift = 0;
+        for (const [band, weight] of bandWeights(h)) {
+          const mix = tone.mixer[band];
+          if (!mix || weight <= 0) continue;
+          hueShift += weight * ((mix.hue ?? 0) / TONE_LIMIT) * MIX_HUE;
+          satShift += weight * ((mix.saturation ?? 0) / TONE_LIMIT);
+          lightShift += weight * ((mix.luminance ?? 0) / TONE_LIMIT);
+        }
+        // I colori poco saturi (pelle chiara, grigi caldi) si muovono meno: niente scatti dove il colore è appena accennato.
+        const presence = Math.min(1, s * 2.5);
+        const nextS = unit(s * (1 + satShift * presence));
+        const nextL = unit(l + lightShift * MIX_LIGHT * presence * Math.min(l, 1 - l) * 2);
+        [r, g, b] = hslToRgb(h + hueShift * presence, nextS, nextL);
+      }
+    }
+    if (tone.vibrance) {
+      const [h, s, l] = rgbToHsl(r, g, b);
+      if (s > 0) {
+        // Più effetto sui colori spenti, metà effetto sulla pelle (arancioni tra 15° e 50°).
+        const skin = h >= 15 && h <= 50 ? 0.5 : 1;
+        const nextS = unit(s * (1 + (tone.vibrance / TONE_LIMIT) * (1 - s) * skin * VIBRANCE_STRENGTH));
+        [r, g, b] = hslToRgb(h, nextS, l);
+      }
+    }
+  }
+  // 4. Color grading per ultimo: colora anche il bianco e nero (viraggio).
   if (tone.grading) {
     const l = luma(r, g, b);
     const weights: Record<PhotoToneRange, number> = { shadows: (1 - l) ** 2, midtones: 2 * l * (1 - l), highlights: l * l };
@@ -189,24 +330,6 @@ function toneStep(tone: PhotoColorTone, r0: number, g0: number, b0: number): [nu
       dr += cr * push; dg += cg * push; db += cb * push;
     }
     r = unit(r + dr); g = unit(g + dg); b = unit(b + db);
-  }
-  if (tone.mixer) {
-    const [h, s, l] = rgbToHsl(r, g, b);
-    if (s > 0) {
-      let hueShift = 0, satShift = 0, lightShift = 0;
-      for (const [band, weight] of bandWeights(h)) {
-        const mix = tone.mixer[band];
-        if (!mix || weight <= 0) continue;
-        hueShift += weight * ((mix.hue ?? 0) / TONE_LIMIT) * MIX_HUE;
-        satShift += weight * ((mix.saturation ?? 0) / TONE_LIMIT);
-        lightShift += weight * ((mix.luminance ?? 0) / TONE_LIMIT);
-      }
-      // I colori poco saturi (pelle chiara, grigi caldi) si muovono meno: niente scatti dove il colore è appena accennato.
-      const presence = Math.min(1, s * 2.5);
-      const nextS = unit(s * (1 + satShift * presence));
-      const nextL = unit(l + lightShift * MIX_LIGHT * presence * Math.min(l, 1 - l) * 2);
-      [r, g, b] = hslToRgb(h + hueShift * presence, nextS, nextL);
-    }
   }
   return [unit(r), unit(g), unit(b)];
 }

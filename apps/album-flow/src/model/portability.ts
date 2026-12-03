@@ -4,7 +4,7 @@ import { leafIds, removeLeaf, validateTree } from "../engine/tree";
 import { MAX_ANGLE, MAX_ITEMS_PER_AREA, MAX_SHAPE, MAX_ZOOM, MIN_SHAPE, MIN_ZOOM, STYLE_LIMITS } from "./defaults";
 import { normalizeArea, type Project } from "./project";
 import { CUBE_MAX_GRID, lookTableLength } from "./colorLook";
-import { COLOR_BANDS, TONE_RANGES } from "./colorTone";
+import { COLOR_BANDS, CURVE_CHANNELS, CURVE_MAX_POINTS, TONE_RANGES } from "./colorTone";
 
 export const PROJECT_FORMAT = "filex-album-project";
 export const PROJECT_VERSION = 2;
@@ -169,6 +169,25 @@ function validateProject(value: unknown): asserts value is AlbumProjectV2 {
       const tone = record(asset.colorTone, where);
       optionalNumber(tone.highlights, `${where}.highlights`, -100, 100);
       optionalNumber(tone.shadows, `${where}.shadows`, -100, 100);
+      for (const key of ["whites", "blacks", "vibrance"]) optionalNumber(tone[key], `${where}.${key}`, -100, 100);
+      if (tone.curve !== undefined) {
+        for (const [channel, raw] of Object.entries(record(tone.curve, `${where}.curve`))) {
+          if (!(CURVE_CHANNELS as readonly string[]).includes(channel)) fail(`${where}.curve: canale sconosciuto «${channel}».`);
+          const points = list(raw, `${where}.curve.${channel}`);
+          if (points.length < 4 || points.length % 2 !== 0 || points.length > CURVE_MAX_POINTS * 2) fail(`${where}.curve.${channel}: la curva deve avere da 2 a ${CURVE_MAX_POINTS} punti.`);
+          points.forEach((value, i) => num(value, `${where}.curve.${channel}[${i}]`, 0, 255));
+          for (let i = 2; i < points.length; i += 2) if ((points[i] as number) <= (points[i - 2] as number)) fail(`${where}.curve.${channel}: i punti della curva devono andare da sinistra a destra.`);
+        }
+      }
+      if (tone.mono !== undefined) {
+        const mono = record(tone.mono, `${where}.mono`);
+        if (mono.mix !== undefined) {
+          for (const [band, value] of Object.entries(record(mono.mix, `${where}.mono.mix`))) {
+            if (!(COLOR_BANDS as readonly string[]).includes(band)) fail(`${where}.mono.mix: colore sconosciuto «${band}».`);
+            num(value, `${where}.mono.mix.${band}`, -100, 100);
+          }
+        }
+      }
       if (tone.grading !== undefined) {
         for (const [range, raw] of Object.entries(record(tone.grading, `${where}.grading`))) {
           if (!(TONE_RANGES as readonly string[]).includes(range)) fail(`${where}.grading: intervallo tonale sconosciuto «${range}».`);

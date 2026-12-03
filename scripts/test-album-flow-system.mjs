@@ -137,6 +137,25 @@ for (const sitemap of ["sitemap.xml", "sitemap-filex-suite.xml"]) {
   assert.ok(readFileSync(join(root, "website", sitemap), "utf8").includes("/strumenti/album-flow/look-lut/"), `la pagina sui look da LUT manca in ${sitemap}`);
 }
 assert.ok(readFileSync(join(root, "website", "strumenti", "album-flow", "index.html"), "utf8").includes("look-lut/index.html"), "la pagina di Album Flow deve rimandare a quella sui look da LUT");
+// Pagina del sito sull'editor del colore: esiste, è coerente, nomina i pulsanti veri e non rimanda a file mancanti.
+const colorEditorPath = join(root, "website", "strumenti", "album-flow", "editor-colore");
+assert.ok(existsSync(join(colorEditorPath, "index.html")), "pagina del sito sull'editor del colore assente");
+const colorEditorPage = readFileSync(join(colorEditorPath, "index.html"), "utf8");
+assert.ok(colorEditorPage.includes('rel="canonical" href="https://filexsuite.com/strumenti/album-flow/editor-colore/"'), "canonical della pagina sull'editor del colore errato");
+const colorSources = ["components/ColorEditor.tsx", "components/ColorTools.tsx", "components/ColorDialog.tsx"].map((file) => src(file)).join("\n");
+for (const label of ["Copia impostazioni", "Incolla", "Tutto il capitolo", "Tutto l'album", "Tutto lo spread", "Bianco e nero", "Contagocce", "Vividezza", "Bianchi", "Neri", "Curva", "Ombre chiuse", "Luci bruciate", "Prima", "FileX All Access", "Specifiche tecniche"]) {
+  assert.ok(colorEditorPage.includes(label), `la pagina sull'editor del colore deve nominare «${label}»`);
+  if (!["FileX All Access", "Specifiche tecniche"].includes(label)) assert.ok(colorSources.includes(label), `«${label}» citato dal sito non esiste più nella finestra Colore`);
+}
+for (const block of colorEditorPage.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(block[1]);
+for (const reference of colorEditorPage.matchAll(/(?:src|href)="((?:\.\.\/)+[^"#]*)"/g)) {
+  const target = join(colorEditorPath, reference[1]);
+  assert.ok(existsSync(target) || existsSync(join(target, "index.html")), `la pagina sull'editor del colore rimanda a un file che non c'è: ${reference[1]}`);
+}
+for (const sitemap of ["sitemap.xml", "sitemap-filex-suite.xml"]) {
+  assert.ok(readFileSync(join(root, "website", sitemap), "utf8").includes("/strumenti/album-flow/editor-colore/"), `la pagina sull'editor del colore manca in ${sitemap}`);
+}
+assert.ok(readFileSync(join(root, "website", "strumenti", "album-flow", "index.html"), "utf8").includes("editor-colore/index.html"), "la pagina di Album Flow deve rimandare a quella sull'editor del colore");
 // Gesti sulle pagine libere e varianti simili: i pezzi dell'interfaccia esistono e sono collegati.
 assert.ok(src("engine/arrange.ts").includes("export function gapMeasures") && src("model/freeGroup.ts").includes("export function duplicateFrames") && src("components/AlignBar.tsx").includes("Distribuisci"), "gesti di gruppo delle pagine libere assenti");
 assert.ok(src("components/AlternativesStrip.tsx").includes("onPreview") && src("components/SpreadView.tsx").includes("AlternativesStrip"), "striscia delle varianti simili sullo spread assente");

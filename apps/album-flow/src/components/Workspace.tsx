@@ -5,7 +5,7 @@ import { describeDrop } from "../engine/drop";
 import { getDesktop, hasDesktop, hasOriginalBackup, openInEditor, refreshChangedFiles, restoreOriginalFile, revealInFolder, readSidecar, writeColorToFile, writeFlagsToXmp, writeRatingToXmp } from "../desktop/api";
 import { sampleAssets } from "../desktop/colorSample";
 import { colorTransform, saturationMatrix } from "../model/colorAdjust";
-import { areaAssetIds, copyColorCorrection, matchSpread, matchToOthers, setColorAdjust, spreadAssetIds, withoutColorAdjust } from "../model/colorOps";
+import { albumAssetIds, areaAssetIds, chapterAssetIds, colorClipOf, COLOR_PART_LABELS, COLOR_PARTS, matchSpread, matchToOthers, pasteColor, setColorAdjust, spreadAssetIds, withoutColorAdjust, type ColorClip, type ColorPart } from "../model/colorOps";
 import { isNeutralTone, setColorTone } from "../model/colorTone";
 import type { ColorEditorActions } from "./ColorEditor";
 import { candidatesFromFiles, chooseFolderAndScan, fileKey, scanDroppedPaths } from "../desktop/importer";
@@ -36,7 +36,7 @@ import { Icon } from "./icons";
 import { ImportDialog, type ImportDecision, type ImportSource } from "./ImportDialog";
 import { LibraryDock } from "./LibraryDock";
 import { PhotoViewer } from "./PhotoViewer";
-import { ColorDialog } from "./ColorDialog";
+import { ColorDialog, type ColorStop } from "./ColorDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import type { Draft } from "./SpreadView";
 import type { FileStatus } from "../model/fileLink";
@@ -171,6 +171,23 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   const [draft, setDraft] = useState<Draft | null>(null);
   const [libTab, setLibTab] = useState<LibraryTab>("all");
   const [libSelection, setLibSelection] = useState<string[]>([]);
+  const libSelectionRef = useRef(libSelection);
+  libSelectionRef.current = libSelection;
+  /** Il colore messo da parte con «Copia impostazioni» (Ctrl/⌘+Maiusc+C), da incollare su altre foto. */
+  const [colorClip, setColorClip] = useState<{ clip: ColorClip; parts: ColorPart[]; from: string } | null>(null);
+  const colorClipRef = useRef(colorClip);
+  colorClipRef.current = colorClip;
+  /** Le parti del colore da copiare o applicare: si ricordano fra una sessione e l'altra (predefinito: solo il look). */
+  const [colorParts, setColorPartsState] = useState<ColorPart[]>(() => {
+    try { const stored = JSON.parse(localStorage.getItem("filex.albumFlow.colorParts") ?? "null"); if (Array.isArray(stored)) return COLOR_PARTS.filter((part) => stored.includes(part)); } catch { /* preferenza non valida */ }
+    return ["look"];
+  });
+  const colorPartsRef = useRef(colorParts);
+  colorPartsRef.current = colorParts;
+  const setColorParts = useCallback((parts: ColorPart[]) => {
+    setColorPartsState(parts);
+    try { localStorage.setItem("filex.albumFlow.colorParts", JSON.stringify(parts)); } catch { /* preferenza non critica */ }
+  }, []);
   /** Richiesta di mostrare una foto nella libreria (tasto destro → «Trova nella libreria»). */
   const [revealAsset, setRevealAsset] = useState<{ id: string; n: number } | null>(null);
   const [thumbSize, setThumbSize] = useState(() => readNumber("filex.albumFlow.thumbSize", 120));
@@ -225,11 +242,15 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   const assets = useMemo(() => new Map(project.assets.map((asset) => [asset.id, asset])), [project.assets]);
   const colorLooks = useMemo(() => new Map((project.colorLooks ?? []).map((look) => [look.id, look])), [project.colorLooks]);
   const usage = useMemo(() => assetUsage(project), [project]);
+  /** Tutte le foto dell'album, spread per spread: le frecce della finestra «Colore» le percorrono in ordine. */
+  const colorStops = useMemo<ColorStop[]>(() => (colorAssetId ? project.spreads.flatMap((candidate, spreadAt) => spreadAssetIds(project, candidate.id).map((assetId) => ({ spreadIndex: spreadAt, assetId }))) : []), [colorAssetId, project]);
   const count = project.spreads.length;
   const index = Math.min(spreadIndex, Math.max(count - 1, 0));
   const spread = project.spreads[index];
-  // Un altro spread: la finestra «Colore» si chiude (lavora sempre sulle foto dello spread aperto).
-  useEffect(() => { setColorAssetId(null); }, [spread?.id]);
+  // La finestra «Colore» segue le frecce anche nello spread vicino; si chiude se la foto non è più nello spread aperto.
+  useEffect(() => {
+    if (colorAssetId && !(spread && spread.areas.some((area) => area.items.some((item) => item.assetId === colorAssetId)))) setColorAssetId(null);
+  }, [colorAssetId, spread]);
   const areaIndex = spread ? Math.min(activeArea, spread.areas.length - 1) : 0;
   // Momenti e foto simili: l'analisi dipende solo dalla libreria; i comandi la leggono dalla ref (gestori stabili).
   const { analysis, progress: similarityProgress } = useSimilarity(project);
@@ -543,15 +564,52 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
     adjust: (assetId, adjust) => commit((p) => setColorAdjust(p, [assetId], adjust), `adj:${assetId}`),
     tone: (assetId, tone) => commit((p) => setColorTone(p, [assetId], tone), `tone:${assetId}`),
     look: (assetId, look, amount) => commit((p) => setColorLook(p, [assetId], look, amount), `look:${assetId}`),
-    copyTo: (assetId, scope, everything) => {
+    copyTo: (assetId, scope, parts) => {
       const now = historyRef.current.present;
-      const ids = (scope.kind === "spread" ? spreadAssetIds(now, spreadId) : areaAssetIds(now, spreadId, scope.index)).filter((id) => id !== assetId);
-      const where = scope.kind === "spread" ? "dello spread" : scope.index === 0 ? "della pagina sinistra" : "della pagina destra";
+      const targets = scope.kind === "spread" ? spreadAssetIds(now, spreadId)
+        : scope.kind === "page" ? areaAssetIds(now, spreadId, scope.index)
+        : scope.kind === "chapter" ? chapterAssetIds(now, assetId)
+        : scope.kind === "album" ? albumAssetIds(now)
+        : libSelectionRef.current;
+      const ids = targets.filter((id) => id !== assetId && now.assets.some((asset) => asset.id === id));
+      const where = scope.kind === "spread" ? "dello spread" : scope.kind === "page" ? (scope.index === 0 ? "della pagina sinistra" : "della pagina destra")
+        : scope.kind === "chapter" ? "del capitolo" : scope.kind === "album" ? "dell'album" : "selezionate";
       if (ids.length === 0) return `Non ci sono altre foto ${where}.`;
-      commit((p) => copyColorCorrection(p, assetId, ids, everything));
+      const clip = colorClipOf(now, assetId);
+      if (!clip || !parts.length) return "Scegli almeno una parte da copiare.";
+      commit((p) => pasteColor(p, ids, clip, parts));
       if (historyRef.current.present === now) return `Le foto ${where} hanno già questo colore.`;
-      const what = everything ? "Look e regolazioni copiati" : "Look copiato";
+      const what = parts.map((part) => COLOR_PART_LABELS[part]).join(", ");
       return `${what} su ${ids.length === 1 ? "1 foto" : `${ids.length} foto`} ${where}. Annulla (Ctrl/⌘+Z) se non ti convince.`;
+    },
+    copyClip: (assetId, parts) => {
+      const now = historyRef.current.present;
+      const clip = colorClipOf(now, assetId);
+      if (!clip) return "Foto non trovata.";
+      if (!parts.length) return "Scegli almeno una parte da copiare.";
+      const from = now.assets.find((asset) => asset.id === assetId)?.fileName ?? "la foto";
+      setColorClip({ clip, parts: [...parts], from });
+      return `Copiato da ${from}: ${parts.map((part) => COLOR_PART_LABELS[part]).join(", ")}. Incolla con Ctrl/⌘+Maiusc+V.`;
+    },
+    pasteClip: (assetIds) => {
+      const held = colorClipRef.current;
+      if (!held) return "Prima copia le impostazioni da una foto (Ctrl/⌘+Maiusc+C).";
+      const now = historyRef.current.present;
+      const ids = assetIds.filter((id) => now.assets.some((asset) => asset.id === id));
+      if (!ids.length) return "Scegli una foto su cui incollare.";
+      commit((p) => pasteColor(p, ids, held.clip, held.parts));
+      if (historyRef.current.present === now) return ids.length === 1 ? "La foto ha già questo colore." : "Le foto hanno già questo colore.";
+      return `Incollato (${held.parts.map((part) => COLOR_PART_LABELS[part]).join(", ")}) su ${ids.length === 1 ? "1 foto" : `${ids.length} foto`}. Annulla con Ctrl/⌘+Z.`;
+    },
+    scopes: (assetId) => {
+      const now = historyRef.current.present;
+      const chapter = now.chapters.find((candidate) => candidate.assetIds.includes(assetId));
+      const others = (ids: readonly string[]) => ids.filter((id) => id !== assetId).length;
+      return {
+        chapter: chapter ? { name: chapter.title, count: others(chapterAssetIds(now, assetId)) } : null,
+        album: others(albumAssetIds(now)),
+        selection: others(libSelectionRef.current),
+      };
     },
     match: async (assetId, scope) => {
       const now = historyRef.current.present;
@@ -998,6 +1056,17 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
       }
       if (isTyping(event.target) || dialog || colorAssetId || presenting || viewer || importSource) return;
       const state = keys.current;
+      if (mod && event.shiftKey && !event.altKey && (key === "c" || key === "v")) {
+        // Copia e incolla il colore come in Lightroom: dalla foto scelta nello spread (o nella libreria) alle foto scelte.
+        event.preventDefault();
+        const stageItems = pickedRef.current.length > 1 ? pickedRef.current : state.selectedItemId ? [state.selectedItemId] : [];
+        const stageIds = [...new Set(stageItems.map((itemId) => findItem(historyRef.current.present, itemId)?.item.assetId ?? "").filter(Boolean))];
+        const ids = state.zone === "library" ? (state.libSelection.length ? state.libSelection : stageIds) : (stageIds.length ? stageIds : state.libSelection);
+        if (!ids.length) { notify(key === "c" ? "Scegli la foto da cui copiare il colore." : "Scegli le foto su cui incollare il colore."); return; }
+        if (key === "c") notify(colorActions.copyClip(ids[ids.length - 1], colorPartsRef.current));
+        else notify(colorActions.pasteClip(ids), true);
+        return;
+      }
       if (mod && key === "z") { event.preventDefault(); if (event.shiftKey) doRedo(); else doUndo(); return; }
       if (mod && key === "y") { event.preventDefault(); doRedo(); return; }
       if (mod && key === "a" && state.spread && state.zone === "stage") { event.preventDefault(); actions.pickAll(); return; }
@@ -1086,7 +1155,7 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [actions, colorAssetId, commit, dialog, doRedo, doUndo, goTo, importSource, notify, openViewer, placeAssets, presenting, tagMany, templates, toggleDock, viewItem, viewer]);
+  }, [actions, colorActions, colorAssetId, commit, dialog, doRedo, doUndo, goTo, importSource, notify, openViewer, placeAssets, presenting, tagMany, templates, toggleDock, viewItem, viewer]);
 
   // ------------------------------------------------------------------ dock ridimensionabile
   const startDockResize = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -1435,14 +1504,20 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
         <ChapterManager project={project} onClose={() => setDialog(null)} onCreate={manage.create} onRename={manage.rename} onRecolor={manage.recolor} onMove={manage.move} onRemove={manage.remove} onApplyPreset={manage.preset} onError={notify} />
       ) : null}
       {importSource ? <ImportDialog project={project} source={importSource} defaultChapterId={libTab !== "all" && libTab !== "none" ? libTab : null} onClose={() => setImportSource(null)} onConfirm={confirmImport} /> : null}
-      {colorAssetId && spread ? (
+      {colorAssetId && spread && assets.get(colorAssetId) ? (
         <ColorDialog
-          assets={spreadAssetIds(project, spread.id).map((id) => project.assets.find((asset) => asset.id === id)).filter((asset): asset is AlbumAssetV2 => Boolean(asset))}
-          assetId={colorAssetId}
+          stops={colorStops}
+          spreadIndex={index}
+          spreadCount={count}
+          spreadAssets={spreadAssetIds(project, spread.id).map((id) => assets.get(id)).filter((asset): asset is AlbumAssetV2 => Boolean(asset))}
+          asset={assets.get(colorAssetId)!}
           pages={spread.areas.length}
           canWriteFile={(asset) => desktop && Boolean(asset.absolutePath) && /\.jpe?g$/i.test(asset.absolutePath ?? "")}
           actions={colorActions}
-          onAssetChange={setColorAssetId}
+          parts={colorParts}
+          onPartsChange={setColorParts}
+          clipboard={colorClip ? { from: colorClip.from, parts: colorClip.parts } : null}
+          onNavigate={(stop) => { if (stop.spreadIndex !== index) goTo(stop.spreadIndex); setColorAssetId(stop.assetId); }}
           onClose={() => setColorAssetId(null)}
           onUndo={doUndo}
           onRedo={doRedo}

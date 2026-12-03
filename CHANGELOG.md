@@ -32,6 +32,16 @@
 
 
 
+## 2026-12-03 - Album Flow 0.2.62
+
+- Nuovo: finestra «Colore» (pulsante «Colore» nella colonna sinistra, dopo «Scambia le due pagine»): la foto selezionata in grande con i pannelli Look, Base, Curva, Color grading, Mixer colori, Copia e applica, Abbina ai colori dello spread e File originale. ← → passano alla foto precedente o successiva dell'album, anche negli spread vicini; «Prima» e \ mostrano l'originale; Ctrl/⌘+Z annulla anche dentro la finestra. Il pulsante colore della barra della foto è stato tolto (più spazio sugli schermi piccoli).
+- Nuovo: istogramma RGB della foto finita con «Ombre chiuse» e «Luci bruciate» in percentuale; J o i triangoli mostrano i tagli sulla foto (rosso e blu). «Contagocce» (W) imposta Temperatura e Tinta da un punto grigio o bianco.
+- Nuovo: in Base Luci, Ombre, Bianchi, Neri e Vividezza (la pelle si muove a metà); pannello «Curva» con curva RGB e per canale (fino a 16 punti, interpolazione monotona); «Bianco e nero» per foto con il suo mixer a otto colori e viraggio dal Color grading; Color grading per Ombre, Mezzitoni e Luci; Mixer colori (tonalità, saturazione, luminanza) su otto colori.
+- Nuovo: «Copia impostazioni» (Ctrl/⌘+Maiusc+C) e «Incolla» (Ctrl/⌘+Maiusc+V) con la scelta delle parti, nella finestra e sulle foto selezionate dello spread o della libreria; «Applica a» pagina sinistra o destra, «Tutto lo spread», «Tutto il capitolo», «Tutto l'album» e «Foto selezionate» in libreria. Le parti scelte si ricordano.
+- Correzioni: tutte le regolazioni restano nell'album e nell'esportazione (stessa tabella 3D per schermo, istogramma ed export); «Salva sul file» scrive ancora solo i cursori lineari ed è spento con look o altre correzioni. A 1100×740 i cursori della finestra non escono più dal pannello.
+- Sito: nuova pagina «Editor del colore» (`website/strumenti/album-flow/editor-colore/`), collegata dalla pagina di Album Flow e da quella sui look, e nelle sitemap.
+- Interno: campo facoltativo `colorTone` delle foto nello schema v2 (luci, ombre, bianchi, neri, vividezza, curve, bianco e nero, color grading, mixer; i progetti precedenti si aprono come prima), `model/colorTone.ts`, `model/colorPixels.ts` (istogramma, maschera dei tagli, contagocce), `pasteColor`/`ColorClip` in `model/colorOps.ts`, `hooks/usePhotoPixels.ts`, `components/ColorDialog.tsx` e `ColorTools.tsx`. Nuovo test `test:album-flow-tone` nella Dev Console e nel gate, tre operazioni sul colore nel fuzz di `scenarios.test.ts`.
+
 ## 2026-12-03 - Album Flow 0.2.61
 
 - Nuovo: sezione «Look (LUT 3D)» nel «Ritocco colore». «Carica .cube…» aggiunge una LUT 3D (Adobe/Resolve, griglia 2-129, TITLE, DOMAIN_MIN/MAX, LUT_3D_INPUT_RANGE) ai look del fotografo, conservati su questo computer per tutti gli album; LUT 1D e file incompleti vengono rifiutati con un messaggio chiaro.

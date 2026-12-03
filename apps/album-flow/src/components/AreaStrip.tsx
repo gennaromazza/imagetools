@@ -150,7 +150,7 @@ export function AreaStrip(props: AreaStripProps) {
       {props.onColor ? (
         <Group caption="COLORE">
           <div className="anchor">
-            <StripButton icon="colorAdjust" label={props.colorEmpty ? "Colore: metti prima una foto nello spread" : `Colore della foto selezionata (o della prima dello spread): look, luci, ombre, color grading e mixer colori, con copia sulle altre foto${newColor.isNew ? " — novità" : ""}`}
+            <StripButton icon="colorAdjust" label={props.colorEmpty ? "Colore: metti prima una foto nello spread" : `Colore della foto selezionata (o della prima dello spread): look, base, curva, bianco e nero, color grading, mixer colori, istogramma e copia sulle altre foto${newColor.isNew ? " — novità" : ""}`}
               onClick={() => { newColor.markSeen(); props.onColor?.(); }} active={props.colorActive} disabled={props.colorEmpty} />
             {newColor.isNew && !props.colorEmpty ? <span className="new-dot" aria-hidden="true" /> : null}
           </div>

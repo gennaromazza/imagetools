@@ -21,6 +21,38 @@ export interface WhatsNewRelease {
 /** Dal più recente al più vecchio. */
 export const WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: "0.2.62",
+    date: "2026-12-03",
+    headline: "La finestra «Colore»: un editor stile Lightroom dentro l'album",
+    items: [
+      {
+        title: "Il colore della foto in una finestra tutta sua",
+        text: "Selezioni una foto dello spread e premi «Colore» nella colonna di sinistra: la foto si apre in grande con i pannelli accanto. Le frecce ← → passano alla foto successiva o precedente dell'album, anche nello spread vicino; «Prima» (o il tasto \\) mostra la foto com'è nel file. Il pulsante del colore sulla barra della foto non c'è più.",
+        where: ["Colore", "Prima", "Fatto"],
+      },
+      {
+        title: "Istogramma, luci bruciate e contagocce",
+        text: "In alto l'istogramma della foto finita con la percentuale di ombre chiuse e luci bruciate; il tasto J o i triangoli le colorano sulla foto (rosso e blu). «Contagocce» (tasto W): clicchi un grigio o un bianco e Temperatura e Tinta si regolano da sole.",
+        where: ["Ombre chiuse", "Luci bruciate", "Contagocce"],
+      },
+      {
+        title: "Base completa, curva e bianco e nero",
+        text: "Nel pannello Base ci sono Luci, Ombre, Bianchi, Neri e Vividezza. Il pannello «Curva» ha la curva RGB e quelle di Rosso, Verde e Blu: clic per un punto, doppio clic per toglierlo. «Bianco e nero» trasforma la foto e il «Mixer bianco e nero» decide quanto è chiaro ogni colore; il Color grading lo vira.",
+        where: ["Bianchi", "Neri", "Vividezza", "Curva", "Bianco e nero"],
+      },
+      {
+        title: "Color grading e Mixer colori",
+        text: "Il Color grading colora Ombre, Mezzitoni e Luci senza cambiare la luminosità; il Mixer colori cambia tonalità, saturazione e luminanza di otto colori.",
+        where: ["Color grading", "Mixer colori"],
+      },
+      {
+        title: "Copia e incolla il colore, anche su capitolo e album",
+        text: "Nel pannello «Copia e applica» scegli le parti (Look, Base, Curva, Mixer colori e bianco e nero, Color grading). «Copia impostazioni» (Ctrl/⌘+Maiusc+C) e «Incolla» (Ctrl/⌘+Maiusc+V) funzionano nella finestra e sulle foto selezionate dello spread o della libreria; i pulsanti mettono il colore su una pagina, «Tutto lo spread», «Tutto il capitolo», «Tutto l'album» o le foto selezionate in libreria.",
+        where: ["Copia e applica", "Copia impostazioni", "Incolla", "Tutto il capitolo", "Tutto l'album"],
+      },
+    ],
+  },
+  {
     version: "0.2.61",
     date: "2026-12-03",
     headline: "I tuoi look colore da LUT .cube, con l'intensità regolabile",

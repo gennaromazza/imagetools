@@ -3,11 +3,19 @@ import type { AlbumAssetV2, AlbumColorLook, PhotoColorAdjust, PhotoColorBand, Ph
 import { ColorLooksContext } from "../hooks/useLookSrc";
 import { useLookLibrary } from "../hooks/useLookLibrary";
 import { ADJUST_LABELS, ADJUST_LIMIT, isNeutralAdjust, withAdjustValue, type AdjustKey } from "../model/colorAdjust";
+import { COLOR_PART_LABELS, COLOR_PARTS, type ColorPart } from "../model/colorOps";
 import { COLOR_BANDS, COLOR_BAND_LABELS, isNeutralTone, sanitizeTone, TONE_LIMIT, TONE_RANGE_LABELS, TONE_RANGES } from "../model/colorTone";
+import { CurveEditor } from "./ColorTools";
 import { Icon } from "./icons";
 
-/** Dove copiare la correzione della foto: una pagina dello spread (per indice) o tutto lo spread. */
-export type ColorCopyScope = { kind: "spread" } | { kind: "page"; index: number };
+/** Dove applicare il colore della foto: una pagina dello spread (per indice), lo spread, il capitolo, l'album o le foto scelte in libreria. */
+export type ColorCopyScope = { kind: "spread" } | { kind: "page"; index: number } | { kind: "chapter" } | { kind: "album" } | { kind: "selection" };
+
+/** Quante foto riceverebbero il colore per ogni destinazione oltre allo spread (la foto stessa esclusa). */
+export interface ColorScopes { chapter: { name: string; count: number } | null; album: number; selection: number }
+
+/** Il colore messo da parte con «Copia impostazioni»: da quale foto e quali parti. */
+export interface ColorClipboardInfo { from: string; parts: readonly ColorPart[] }
 
 export interface ColorEditorActions {
   /** Cambia i cursori lineari della foto (si fondono in un solo passo annullabile). */
@@ -16,8 +24,14 @@ export interface ColorEditorActions {
   tone: (assetId: string, tone: PhotoColorTone | undefined) => void;
   /** Applica (o toglie) un look da LUT alla foto, con la sua intensità (il cursore si fonde in un solo passo annullabile). */
   look: (assetId: string, look: AlbumColorLook | undefined, amount: number) => void;
-  /** Copia il colore della foto su una pagina o tutto lo spread: il look sempre, con `everything` anche le regolazioni. Restituisce la frase da mostrare. */
-  copyTo: (assetId: string, scope: ColorCopyScope, everything: boolean) => string;
+  /** Applica le parti scelte del colore della foto a una destinazione. Restituisce la frase da mostrare. */
+  copyTo: (assetId: string, scope: ColorCopyScope, parts: readonly ColorPart[]) => string;
+  /** Mette da parte le parti scelte del colore della foto (Ctrl/⌘+Maiusc+C). */
+  copyClip: (assetId: string, parts: readonly ColorPart[]) => string;
+  /** Incolla sulla foto il colore messo da parte (Ctrl/⌘+Maiusc+V). */
+  pasteClip: (assetIds: readonly string[]) => string;
+  /** Quante foto ci sono nel capitolo, nell'album e nella selezione della libreria. */
+  scopes: (assetId: string) => ColorScopes;
   /** Avvicina i colori: la foto alle altre dello spread, oppure tutto lo spread. Restituisce la frase da mostrare. */
   match: (assetId: string, scope: "others" | "spread") => Promise<string>;
   /** Scrive la correzione sul file originale (solo dopo la conferma). Restituisce l'esito. */
@@ -35,19 +49,32 @@ interface ColorEditorProps {
   /** L'app desktop può scrivere sul file (percorso noto e JPG). */
   canWriteFile: boolean;
   actions: ColorEditorActions;
+  /** Le parti da copiare o applicare (ricordate fra una sessione e l'altra). */
+  parts: readonly ColorPart[];
+  onPartsChange: (parts: ColorPart[]) => void;
+  clipboard: ColorClipboardInfo | null;
+  /** Contagocce del bilanciamento del bianco: attivo e come accenderlo o spegnerlo. */
+  picking: boolean;
+  onPick: () => void;
 }
 
 /** I cursori del pannello Base, nell'ordine di Lightroom: bilanciamento del bianco, poi tono, poi presenza. */
-type BaseKey = { kind: "adjust"; key: AdjustKey } | { kind: "tone"; key: "highlights" | "shadows"; label: string; low: string; high: string };
-const BASE_KEYS: BaseKey[] = [
-  { kind: "adjust", key: "temperature" },
-  { kind: "adjust", key: "tint" },
+type ToneBaseKey = "highlights" | "shadows" | "whites" | "blacks" | "vibrance";
+type BaseKey = { kind: "adjust"; key: AdjustKey } | { kind: "tone"; key: ToneBaseKey; label: string; low: string; high: string };
+const WHITE_BALANCE: BaseKey[] = [{ kind: "adjust", key: "temperature" }, { kind: "adjust", key: "tint" }];
+const TONE_KEYS: BaseKey[] = [
   { kind: "adjust", key: "brightness" },
   { kind: "adjust", key: "contrast" },
   { kind: "tone", key: "highlights", label: "Luci", low: "luci recuperate", high: "luci più chiare" },
   { kind: "tone", key: "shadows", label: "Ombre", low: "ombre più chiuse", high: "ombre aperte" },
+  { kind: "tone", key: "whites", label: "Bianchi", low: "bianco più spento", high: "bianchi più brillanti" },
+  { kind: "tone", key: "blacks", label: "Neri", low: "neri più profondi", high: "neri più aperti" },
+];
+const PRESENCE_KEYS: BaseKey[] = [
+  { kind: "tone", key: "vibrance", label: "Vividezza", low: "colori spenti più tenui", high: "colori spenti più vivi, la pelle quasi uguale" },
   { kind: "adjust", key: "saturation" },
 ];
+const TONE_BASE_FIELDS: ToneBaseKey[] = ["highlights", "shadows", "whites", "blacks", "vibrance"];
 
 const MIX_KEYS = [
   { key: "hue", label: "Tonalità", low: "verso il colore prima", high: "verso il colore dopo" },
@@ -87,7 +114,7 @@ const HUE_TRACK = "linear-gradient(90deg, #e5484d, #f2d13a 17%, #46b450 33%, #2f
  * Le correzioni non toccano il file: si vedono nell'album e nell'esportazione. Solo con una conferma esplicita i cursori lineari si
  * scrivono sul JPG originale (di cui resta una copia di sicurezza, ripristinabile da qui).
  */
-export function ColorEditor({ asset, photosInSpread, pages, canWriteFile, actions }: ColorEditorProps) {
+export function ColorEditor({ asset, photosInSpread, pages, canWriteFile, actions, parts, onPartsChange, clipboard, picking, onPick }: ColorEditorProps) {
   const adjust = asset.colorAdjust;
   const tone = asset.colorTone;
   const neutral = isNeutralAdjust(adjust);
@@ -107,7 +134,6 @@ export function ColorEditor({ asset, photosInSpread, pages, canWriteFile, action
 
   const [range, setRange] = useState<PhotoToneRange>("shadows");
   const [band, setBand] = useState<PhotoColorBand>("orange");
-  const [everything, setEverything] = useState(false);
   const [busy, setBusy] = useState<null | "others" | "spread" | "save" | "restore">(null);
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState("");
@@ -152,9 +178,23 @@ export function ColorEditor({ asset, photosInSpread, pages, canWriteFile, action
   const grade = tone?.grading?.[range];
   const mix = tone?.mixer?.[band];
   const gradeActive = Boolean(tone?.grading);
-  const mixerActive = Boolean(tone?.mixer);
-  const baseActive = !neutral || Boolean(tone?.highlights || tone?.shadows);
+  const mono = tone?.mono;
+  const mixerActive = mono ? Boolean(mono.mix) : Boolean(tone?.mixer);
+  const baseActive = !neutral || TONE_BASE_FIELDS.some((key) => tone?.[key]) || Boolean(mono);
+  const curveActive = Boolean(tone?.curve);
   const writable = !asset.colorLook && toneNeutral;
+  const scopes = actions.scopes(asset.id);
+  const partsLabel = parts.map((part) => COLOR_PART_LABELS[part]).join(", ");
+  const apply = (scope: ColorCopyScope) => setNote(actions.copyTo(asset.id, scope, parts));
+  const renderBase = (entry: BaseKey) => {
+    if (entry.kind === "adjust") {
+      const label = ADJUST_LABELS[entry.key];
+      return <Slider key={entry.key} label={label.label} value={adjust?.[entry.key] ?? 0} min={-ADJUST_LIMIT} max={ADJUST_LIMIT} hint={`${label.label}: a sinistra ${label.low}, a destra ${label.high}.`}
+        onChange={(value) => actions.adjust(asset.id, withAdjustValue(adjust, entry.key, value))} />;
+    }
+    return <Slider key={entry.key} label={entry.label} value={tone?.[entry.key] ?? 0} min={-TONE_LIMIT} max={TONE_LIMIT} hint={`${entry.label}: a sinistra ${entry.low}, a destra ${entry.high}.`}
+      onChange={(value) => setTone((current) => ({ ...current, [entry.key]: value }))} />;
+  };
 
   return (
     <div className="coloredit" role="group" aria-label="Colore della foto">
@@ -188,16 +228,28 @@ export function ColorEditor({ asset, photosInSpread, pages, canWriteFile, action
         ) : allLooks.length === 0 ? <p className="small muted">Carica un file .cube per avere qui i tuoi look, con l'intensità regolabile.</p> : null}
       </Panel>
 
-      <Panel title="Base" active={baseActive} onReset={() => { actions.adjust(asset.id, undefined); setTone((current) => ({ ...current, highlights: 0, shadows: 0 })); }}>
-        {BASE_KEYS.map((entry) => {
-          if (entry.kind === "adjust") {
-            const label = ADJUST_LABELS[entry.key];
-            return <Slider key={entry.key} label={label.label} value={adjust?.[entry.key] ?? 0} min={-ADJUST_LIMIT} max={ADJUST_LIMIT} hint={`${label.label}: a sinistra ${label.low}, a destra ${label.high}.`}
-              onChange={(value) => actions.adjust(asset.id, withAdjustValue(adjust, entry.key, value))} />;
-          }
-          return <Slider key={entry.key} label={entry.label} value={tone?.[entry.key] ?? 0} min={-TONE_LIMIT} max={TONE_LIMIT} hint={`${entry.label}: a sinistra ${entry.low}, a destra ${entry.high}.`}
-            onChange={(value) => setTone((current) => ({ ...current, [entry.key]: value }))} />;
-        })}
+      <Panel title="Base" active={baseActive} onReset={() => { actions.adjust(asset.id, undefined); setTone((current) => ({ ...current, highlights: 0, shadows: 0, whites: 0, blacks: 0, vibrance: 0, mono: undefined })); }}>
+        <div className="choice-row coloredit__tabs" role="radiogroup" aria-label="Trattamento">
+          <button type="button" role="radio" aria-checked={!mono} className={`choice choice--text${!mono ? " is-active" : ""}`} onClick={() => setTone((current) => ({ ...current, mono: undefined }))}>Colore</button>
+          <button type="button" role="radio" aria-checked={Boolean(mono)} className={`choice choice--text${mono ? " is-active" : ""}`} onClick={() => setTone((current) => ({ ...current, mono: current.mono ?? {} }))}
+            title="Bianco e nero di questa foto: nel Mixer decidi quanto è chiaro ogni colore, con il Color grading puoi virarla">Bianco e nero</button>
+        </div>
+        <div className="coloredit__row coloredit__wb">
+          <span className="small muted">Bilanciamento del bianco</span>
+          <button type="button" className={`btn btn--sm${picking ? " is-active" : ""}`} aria-pressed={picking} onClick={onPick}
+            title="Contagocce (W): clicca sulla foto un punto che dovrebbe essere grigio o bianco, Temperatura e Tinta si regolano da sole">
+            <Icon name="eyedropper" size={14} /> {picking ? "Clicca sulla foto…" : "Contagocce"}
+          </button>
+        </div>
+        {WHITE_BALANCE.map(renderBase)}
+        <p className="coloredit__sub small muted">Tono</p>
+        {TONE_KEYS.map(renderBase)}
+        <p className="coloredit__sub small muted">Presenza</p>
+        {PRESENCE_KEYS.map(renderBase)}
+      </Panel>
+
+      <Panel title="Curva" open={curveActive} active={curveActive} onReset={() => setTone((current) => ({ ...current, curve: undefined }))}>
+        <CurveEditor curves={tone?.curve} onChange={(channel, points) => setTone((current) => ({ ...current, curve: { ...current.curve, [channel]: points } }))} />
       </Panel>
 
       <Panel title="Color grading" open={gradeActive} active={gradeActive} onReset={() => setTone((current) => ({ ...current, grading: undefined }))}>
@@ -215,6 +267,16 @@ export function ColorEditor({ asset, photosInSpread, pages, canWriteFile, action
         <p className="small muted">La luminosità della foto non cambia: si colora solo {range === "shadows" ? "il buio" : range === "highlights" ? "il chiaro" : "la parte di mezzo"}.</p>
       </Panel>
 
+      {mono ? (
+        <Panel title="Mixer bianco e nero" open active={mixerActive} onReset={() => setTone((current) => ({ ...current, mono: {} }))}>
+          {COLOR_BANDS.map((candidate) => (
+            <Slider key={candidate} label={COLOR_BAND_LABELS[candidate].label} value={mono.mix?.[candidate] ?? 0} min={-TONE_LIMIT} max={TONE_LIMIT} track={`linear-gradient(90deg, #1b1b1b, ${COLOR_BAND_LABELS[candidate].swatch} 50%, #f2f2f2)`}
+              hint={`Quanto diventano chiari nel bianco e nero i ${COLOR_BAND_LABELS[candidate].label.toLowerCase()}: a sinistra più scuri, a destra più chiari.`}
+              onChange={(value) => setTone((current) => ({ ...current, mono: { mix: { ...current.mono?.mix, [candidate]: value } } }))} />
+          ))}
+          <p className="small muted">Per un cielo drammatico abbassa Blu e Acqua; per la pelle più luminosa alza Arancioni e Rossi.</p>
+        </Panel>
+      ) : (
       <Panel title="Mixer colori" open={mixerActive} active={mixerActive} onReset={() => setTone((current) => ({ ...current, mixer: undefined }))}>
         <div className="coloredit__bands" role="tablist" aria-label="Colore da regolare">
           {COLOR_BANDS.map((candidate) => (
@@ -228,21 +290,46 @@ export function ColorEditor({ asset, photosInSpread, pages, canWriteFile, action
             onChange={(value) => setTone((current) => ({ ...current, mixer: { ...current.mixer, [band]: { ...current.mixer?.[band], [entry.key]: value } } }))} />
         ))}
       </Panel>
+      )}
 
-      <Panel title="Applica a">
+      <Panel title="Copia e applica">
+        <p className="coloredit__sub small muted">Cosa</p>
+        <div className="coloredit__parts" role="group" aria-label="Parti del colore da copiare">
+          {COLOR_PARTS.map((part) => (
+            <label key={part} className="coloredit__check">
+              <input type="checkbox" checked={parts.includes(part)} onChange={(event) => onPartsChange(COLOR_PARTS.filter((candidate) => (candidate === part ? event.target.checked : parts.includes(candidate))))} /> {COLOR_PART_LABELS[part]}
+            </label>
+          ))}
+        </div>
         <div className="coloredit__row">
+          <button type="button" className="btn btn--sm" disabled={!parts.length} onClick={() => setNote(actions.copyClip(asset.id, parts))} title="Copia impostazioni (Ctrl/⌘+Maiusc+C): mette da parte le parti scelte del colore di questa foto">
+            <Icon name="copy" size={14} /> Copia impostazioni
+          </button>
+          <button type="button" className="btn btn--sm" disabled={!clipboard} onClick={() => setNote(actions.pasteClip([asset.id]))}
+            title={clipboard ? `Incolla (Ctrl/⌘+Maiusc+V): ${clipboard.parts.map((part) => COLOR_PART_LABELS[part]).join(", ")} da ${clipboard.from}` : "Prima copia le impostazioni da una foto"}>
+            Incolla
+          </button>
+        </div>
+        {clipboard ? <p className="small muted">Copiato da {clipboard.from}: {clipboard.parts.map((part) => COLOR_PART_LABELS[part]).join(", ")}.</p> : null}
+        <p className="coloredit__sub small muted">Applica {partsLabel ? `(${partsLabel.toLowerCase()})` : ""} a</p>
+        <div className="coloredit__row coloredit__scopes">
           {pages === 2 ? (
             <>
-              <button type="button" className="btn btn--sm" disabled={photosInSpread < 2} onClick={() => setNote(actions.copyTo(asset.id, { kind: "page", index: 0 }, everything))} title="Copia il colore di questa foto sulle foto della pagina sinistra">Pagina sinistra</button>
-              <button type="button" className="btn btn--sm" disabled={photosInSpread < 2} onClick={() => setNote(actions.copyTo(asset.id, { kind: "page", index: 1 }, everything))} title="Copia il colore di questa foto sulle foto della pagina destra">Pagina destra</button>
+              <button type="button" className="btn btn--sm" disabled={photosInSpread < 2 || !parts.length} onClick={() => apply({ kind: "page", index: 0 })} title="Le parti scelte del colore di questa foto sulle foto della pagina sinistra">Pagina sinistra</button>
+              <button type="button" className="btn btn--sm" disabled={photosInSpread < 2 || !parts.length} onClick={() => apply({ kind: "page", index: 1 })} title="Le parti scelte del colore di questa foto sulle foto della pagina destra">Pagina destra</button>
             </>
           ) : null}
-          <button type="button" className="btn btn--sm" disabled={photosInSpread < 2} onClick={() => setNote(actions.copyTo(asset.id, { kind: "spread" }, everything))} title="Copia il colore di questa foto su tutte le foto dello spread"><Icon name="wand" size={14} /> Tutto lo spread</button>
+          <button type="button" className="btn btn--sm" disabled={photosInSpread < 2 || !parts.length} onClick={() => apply({ kind: "spread" })} title="Le parti scelte del colore di questa foto su tutte le foto dello spread"><Icon name="wand" size={14} /> Tutto lo spread</button>
+          <button type="button" className="btn btn--sm" disabled={!scopes.chapter || scopes.chapter.count < 1 || !parts.length} onClick={() => apply({ kind: "chapter" })}
+            title={scopes.chapter ? `Le parti scelte su tutte le foto del capitolo «${scopes.chapter.name}» che sono nell'album (${scopes.chapter.count})` : "Questa foto non è in un capitolo"}>
+            Tutto il capitolo{scopes.chapter ? ` (${scopes.chapter.count})` : ""}
+          </button>
+          <button type="button" className="btn btn--sm" disabled={scopes.album < 1 || !parts.length} onClick={() => apply({ kind: "album" })} title={`Le parti scelte su tutte le foto dell'album (${scopes.album})`}>Tutto l'album ({scopes.album})</button>
+          {scopes.selection > 0 ? (
+            <button type="button" className="btn btn--sm" disabled={!parts.length} onClick={() => apply({ kind: "selection" })} title={`Le parti scelte sulle foto selezionate nella libreria (${scopes.selection})`}>Foto selezionate ({scopes.selection})</button>
+          ) : null}
         </div>
-        <label className="coloredit__check" title="Spento: si copia solo il look con la sua intensità (ogni foto tiene la sua esposizione). Acceso: anche Base, Color grading e Mixer.">
-          <input type="checkbox" checked={everything} onChange={(event) => setEverything(event.target.checked)} /> anche le regolazioni (Base, Color grading, Mixer)
-        </label>
-        {photosInSpread < 2 ? <p className="small muted">Nello spread c'è solo questa foto.</p> : null}
+        {!parts.length ? <p className="small muted">Scegli almeno una parte da copiare.</p> : null}
       </Panel>
 
       <Panel title="Abbina ai colori dello spread" open={false}>
