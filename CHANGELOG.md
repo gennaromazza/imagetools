@@ -32,6 +32,13 @@
 
 
 
+## 2026-12-03 - Album Flow 0.2.61
+
+- Nuovo: sezione «Look (LUT 3D)» nel «Ritocco colore». «Carica .cube…» aggiunge una LUT 3D (Adobe/Resolve, griglia 2-129, TITLE, DOMAIN_MIN/MAX, LUT_3D_INPUT_RANGE) ai look del fotografo, conservati su questo computer per tutti gli album; LUT 1D e file incompleti vengono rifiutati con un messaggio chiaro.
+- Nuovo: per ogni foto si sceglie il look e la sua «Intensità» (0-100, mescola foto e look); i cursori del ritocco lavorano dopo il look. «Applica a tutto lo spread» mette lo stesso look a tutte le foto dello spread, «Togli dai miei look» lo toglie dall'elenco senza toccare gli album che lo usano.
+- Il look si vede a schermo e nell'esportazione degli spread (JPG e SVG). Con un look attivo «Salva sul file» del ritocco è disattivato: scrivere il look nel JPG originale richiederà una release della Suite.
+- Interno: `model/colorLook.ts` (lettura .cube, griglia ridotta a 33, tabella a 16 bit, interpolazione trilineare), campi facoltativi `colorLooks` del progetto e `colorLook` delle foto nello schema v2 (i progetti precedenti si aprono come prima), `render/lookImage.ts`, `hooks/useLookSrc.ts`, `hooks/useLookLibrary.ts`. Nuovo test `test:album-flow-look` nella Dev Console e nel gate, look nel fuzz di `scenarios.test.ts`. Pagina del sito «Look da LUT».
+
 ## 2026-12-01 - Album Flow 0.2.60
 
 - Nuovo: riquadro «Data dell'evento» nella scheda Testo. Album Flow raccoglie i giorni dalle date di scatto, dal nome della cartella e (solo se mancano gli EXIF) dalle date dei file; le foto fra mezzanotte e le 5 contano come il giorno prima. Con più giorni si apre «Quale giorno è l'evento?», con numero di foto, orari e tre miniature per giorno, l'indicazione «come la cartella» e il sospetto di una fotocamera con l'orologio avanti o indietro di un giorno; «Un'altra data…» accetta un giorno scritto a mano (anni 1900-2100).

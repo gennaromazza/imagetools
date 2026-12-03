@@ -770,6 +770,10 @@
       "Nuovo: pulsante «Simili» nella barra della libreria per attivare o disattivare il raggruppamento in un clic.",
       "Nuovo: nella vista grande (Spazio) Backspace aggiunge all'elenco tutte le foto simili del gruppo, restando sulla foto mostrata; un secondo Backspace le nasconde."
     ],
+    "0.2.61": [
+      "Nuovo: look colore da LUT 3D .cube nel «Ritocco colore» (per esempio un preset di Camera Raw convertito), con l'intensità regolabile da 0 a 100.",
+      "Nuovo: «Applica a tutto lo spread» mette lo stesso look a tutte le foto dello spread; i look si vedono nell'esportazione e viaggiano nel file dell'album."
+    ],
     "0.2.60": [
       "Nuovo: riquadro «Data dell'evento» nella scheda Testo: Album Flow trova i giorni delle foto (anteprime, prova trucco, orologio sbagliato) e scegli tu quello giusto.",
       "Nuovo: i template con data scrivono da soli la data dell'evento nel loro formato; una data diversa in un testo si corregge con «Correggi».",

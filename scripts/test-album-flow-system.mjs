@@ -119,6 +119,24 @@ for (const sitemap of ["sitemap.xml", "sitemap-filex-suite.xml"]) {
   assert.ok(readFileSync(join(root, "website", sitemap), "utf8").includes("/strumenti/album-flow/testi-e-date/"), `la pagina su testi e date manca in ${sitemap}`);
 }
 assert.ok(readFileSync(join(root, "website", "strumenti", "album-flow", "index.html"), "utf8").includes("testi-e-date/index.html"), "la pagina di Album Flow deve rimandare a quella su testi e date");
+// Pagina del sito sui look da LUT: esiste, è coerente, nomina i pulsanti veri e non rimanda a file mancanti.
+const lookPath = join(root, "website", "strumenti", "album-flow", "look-lut");
+assert.ok(existsSync(join(lookPath, "index.html")), "pagina del sito sui look da LUT assente");
+const lookPage = readFileSync(join(lookPath, "index.html"), "utf8");
+assert.ok(lookPage.includes('rel="canonical" href="https://filexsuite.com/strumenti/album-flow/look-lut/"'), "canonical della pagina sui look da LUT errato");
+for (const label of ["Carica .cube…", "Nessun look", "Intensità", "Applica a tutto lo spread", "Togli dai miei look", "FileX All Access", "Specifiche tecniche"]) {
+  assert.ok(lookPage.includes(label), `la pagina sui look da LUT deve nominare «${label}»`);
+  if (!["FileX All Access", "Specifiche tecniche"].includes(label)) assert.ok(src("components/ColorEditor.tsx").includes(label), `«${label}» citato dal sito non esiste più in ColorEditor.tsx`);
+}
+for (const block of lookPage.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(block[1]);
+for (const reference of lookPage.matchAll(/(?:src|href)="((?:\.\.\/)+[^"#]*)"/g)) {
+  const target = join(lookPath, reference[1]);
+  assert.ok(existsSync(target) || existsSync(join(target, "index.html")), `la pagina sui look da LUT rimanda a un file che non c'è: ${reference[1]}`);
+}
+for (const sitemap of ["sitemap.xml", "sitemap-filex-suite.xml"]) {
+  assert.ok(readFileSync(join(root, "website", sitemap), "utf8").includes("/strumenti/album-flow/look-lut/"), `la pagina sui look da LUT manca in ${sitemap}`);
+}
+assert.ok(readFileSync(join(root, "website", "strumenti", "album-flow", "index.html"), "utf8").includes("look-lut/index.html"), "la pagina di Album Flow deve rimandare a quella sui look da LUT");
 // Gesti sulle pagine libere e varianti simili: i pezzi dell'interfaccia esistono e sono collegati.
 assert.ok(src("engine/arrange.ts").includes("export function gapMeasures") && src("model/freeGroup.ts").includes("export function duplicateFrames") && src("components/AlignBar.tsx").includes("Distribuisci"), "gesti di gruppo delle pagine libere assenti");
 assert.ok(src("components/AlternativesStrip.tsx").includes("onPreview") && src("components/SpreadView.tsx").includes("AlternativesStrip"), "striscia delle varianti simili sullo spread assente");

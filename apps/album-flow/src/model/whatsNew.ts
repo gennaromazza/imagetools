@@ -21,6 +21,28 @@ export interface WhatsNewRelease {
 /** Dal più recente al più vecchio. */
 export const WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: "0.2.61",
+    date: "2026-12-03",
+    headline: "I tuoi look colore da LUT .cube, con l'intensità regolabile",
+    items: [
+      {
+        title: "Carica i tuoi look come file .cube",
+        text: "Nel «Ritocco colore» della foto c'è la sezione «Look (LUT 3D)». Con «Carica .cube…» aggiungi un look, per esempio il tuo preset di Camera Raw convertito in LUT: resta fra i tuoi look per tutti gli album.",
+        where: ["Ritocco colore", "Carica .cube…"],
+      },
+      {
+        title: "Scegli il look e regola l'intensità",
+        text: "Dall'elenco scegli il look della foto; il cursore «Intensità» lo mescola alla foto, da 0 (foto com'è) a 100 (look pieno). I cursori di luminosità, contrasto e gli altri lavorano sopra il look. Si vede a schermo e nell'esportazione degli spread.",
+        where: ["Nessun look", "Intensità"],
+      },
+      {
+        title: "Lo stesso look su tutto lo spread",
+        text: "«Applica a tutto lo spread» mette il look, con la stessa intensità, a tutte le foto dello spread. Il look viaggia nel file dell'album, quindi si vede uguale anche sull'altro PC. Con un look attivo «Salva sul file» resta disattivato: il file originale non viene toccato.",
+        where: ["Applica a tutto lo spread", "Togli dai miei look"],
+      },
+    ],
+  },
+  {
     version: "0.2.60",
     date: "2026-12-01",
     headline: "La data dell'evento dalle foto e il correttore ortografico italiano",
