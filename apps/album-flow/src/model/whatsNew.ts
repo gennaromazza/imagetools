@@ -21,6 +21,28 @@ export interface WhatsNewRelease {
 /** Dal più recente al più vecchio. */
 export const WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: "0.2.63",
+    date: "2026-12-03",
+    headline: "Colore più preciso e cursori più fluidi",
+    items: [
+      {
+        title: "Cursori che seguono il dito",
+        text: "Nella finestra «Colore» la foto si aggiorna mentre trascini qualunque cursore, curva compresa, a ogni fotogramma; quando ti fermi arriva da sola la versione in piena qualità. Prima l'immagine arrivava con un attimo di ritardo.",
+        where: ["Colore"],
+      },
+      {
+        title: "Colori che non cambiano tinta",
+        text: "Mixer colori, Vividezza e il mixer del bianco e nero ora lavorano in uno spazio colore percettivo: saturando un blu non diventa viola, schiarendo un arancio non si sbianca, e un colore spinto oltre il possibile perde saturazione invece di cambiare tinta.",
+        where: ["Mixer colori", "Vividezza", "Mixer bianco e nero"],
+      },
+      {
+        title: "Niente bande nei cieli",
+        text: "Look e correzioni si applicano con un'interpolazione più fedele sui grigi e con un dithering leggerissimo: i cieli e le sfumature restano morbidi anche con curve e look forti, a schermo e nell'esportazione.",
+        where: ["Curva", "Look"],
+      },
+    ],
+  },
+  {
     version: "0.2.62",
     date: "2026-12-03",
     headline: "La finestra «Colore»: un editor stile Lightroom dentro l'album",

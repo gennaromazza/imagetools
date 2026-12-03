@@ -1,13 +1,13 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { AlbumAssetV2 } from "@photo-tools/shared-types";
 import { useAssetSrc } from "../hooks/useAssetSrc";
-import { useLookSrc } from "../hooks/useLookSrc";
 import { sampleAround, usePhotoPixels, type PhotoPixels } from "../hooks/usePhotoPixels";
 import { adjustCssFilter } from "../model/colorAdjust";
 import type { ColorPart } from "../model/colorOps";
 import { clippingMask, whiteBalanceFor } from "../model/colorPixels";
 import { ColorEditor, type ColorClipboardInfo, type ColorEditorActions } from "./ColorEditor";
 import { Histogram } from "./ColorTools";
+import { GradedCanvas } from "./GradedCanvas";
 import { Icon } from "./icons";
 import { IconButton } from "./ui";
 
@@ -68,7 +68,6 @@ function ClipCanvas({ pixels, high, low, style }: { pixels: PhotoPixels; high: b
 /** La foto con tutte le correzioni, intera e con la sua rotazione; `before` la mostra com'è nel file. */
 function ColorView({ asset, before, pixels, clip, picking, onPick }: { asset: AlbumAssetV2; before: boolean; pixels: PhotoPixels | null; clip: { high: boolean; low: boolean }; picking: boolean; onPick: (x: number, y: number) => void }) {
   const src = useAssetSrc(asset, VIEW_PIXELS);
-  const graded = useLookSrc(src, asset.colorLook, asset.colorTone);
   const turn = quarterTurns(asset);
   const sideways = turn % 2 === 1;
   const width = Math.max(1, asset.width), height = Math.max(1, asset.height);
@@ -89,7 +88,7 @@ function ColorView({ asset, before, pixels, clip, picking, onPick }: { asset: Al
   return (
     <div className={`colordlg__frame${picking ? " is-picking" : ""}`} style={frame} onClick={pick}>
       {src ? <img src={src} alt={asset.fileName} draggable={false} style={{ ...image, filter: before ? undefined : adjustCssFilter(asset.colorAdjust) }} /> : <span className="colordlg__wait">Carico la foto…</span>}
-      {src && !before && graded.src && graded.opacity > 0 ? <img src={graded.src} alt="" aria-hidden draggable={false} style={{ ...image, opacity: graded.opacity, filter: adjustCssFilter(asset.colorAdjust) }} /> : null}
+      {src ? <GradedCanvas src={src} colorLook={asset.colorLook} colorTone={asset.colorTone} hidden={before} style={{ ...image, filter: adjustCssFilter(asset.colorAdjust) }} /> : null}
       {pixels && !before && (clip.high || clip.low) ? <ClipCanvas pixels={pixels} high={clip.high} low={clip.low} style={image} /> : null}
     </div>
   );

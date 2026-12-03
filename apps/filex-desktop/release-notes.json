@@ -770,6 +770,10 @@
       "Nuovo: pulsante «Simili» nella barra della libreria per attivare o disattivare il raggruppamento in un clic.",
       "Nuovo: nella vista grande (Spazio) Backspace aggiunge all'elenco tutte le foto simili del gruppo, restando sulla foto mostrata; un secondo Backspace le nasconde."
     ],
+    "0.2.63": [
+      "Migliorato: nella finestra «Colore» la foto segue i cursori a ogni fotogramma, poi si completa in piena qualità appena ti fermi.",
+      "Migliorato: Mixer colori e Vividezza non cambiano più la tinta dei colori, e cieli e sfumature restano senza bande anche con curve e look forti."
+    ],
     "0.2.62": [
       "Nuovo: finestra «Colore» dalla colonna di sinistra, editor stile Lightroom con istogramma, avviso delle luci bruciate, contagocce del bianco, Luci, Ombre, Bianchi, Neri, Vividezza, curva, bianco e nero, color grading e mixer colori.",
       "Nuovo: copia e incolla del colore (Ctrl/⌘+Maiusc+C e V) con la scelta delle parti, e applicazione a pagina, spread, capitolo, album o foto selezionate."

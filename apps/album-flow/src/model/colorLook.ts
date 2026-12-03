@@ -61,26 +61,45 @@ export function parseCube(text: string, fileName: string): ParsedCube {
 
 const clamp01 = (value: number) => (value <= 0 ? 0 : value >= 1 ? 1 : value);
 
-/** Un colore (0-1) attraverso una griglia `size`³ di colori, con interpolazione trilineare. */
+/** Un colore (0-1) attraverso una griglia `size`³ di colori, con interpolazione tetraedrica. */
 export function sampleLook(lut: Float32Array, size: number, r: number, g: number, b: number): [number, number, number] {
+  const out: [number, number, number] = [0, 0, 0];
+  sampleInto(lut, size, r, g, b, out);
+  return out;
+}
+
+/**
+ * Interpolazione tetraedrica (come DaVinci Resolve e i motori colore professionali): il cubo fra otto punti si divide in sei
+ * tetraedri e si mescolano solo quattro punti. Rispetto alla trilineare segue meglio la diagonale dei grigi e non sporca i neutri.
+ */
+function sampleInto(lut: Float32Array, size: number, r: number, g: number, b: number, out: [number, number, number]): void {
   const max = size - 1;
   const fr = clamp01(r) * max, fg = clamp01(g) * max, fb = clamp01(b) * max;
   const r0 = Math.min(Math.floor(fr), max - 1), g0 = Math.min(Math.floor(fg), max - 1), b0 = Math.min(Math.floor(fb), max - 1);
   const dr = fr - r0, dg = fg - g0, db = fb - b0;
-  const at = (ri: number, gi: number, bi: number) => ((bi * size + gi) * size + ri) * 3;
-  const out: [number, number, number] = [0, 0, 0];
-  const i000 = at(r0, g0, b0), i100 = at(r0 + 1, g0, b0), i010 = at(r0, g0 + 1, b0), i110 = at(r0 + 1, g0 + 1, b0);
-  const i001 = at(r0, g0, b0 + 1), i101 = at(r0 + 1, g0, b0 + 1), i011 = at(r0, g0 + 1, b0 + 1), i111 = at(r0 + 1, g0 + 1, b0 + 1);
-  for (let c = 0; c < 3; c += 1) {
-    const c00 = lut[i000 + c] + (lut[i100 + c] - lut[i000 + c]) * dr;
-    const c10 = lut[i010 + c] + (lut[i110 + c] - lut[i010 + c]) * dr;
-    const c01 = lut[i001 + c] + (lut[i101 + c] - lut[i001 + c]) * dr;
-    const c11 = lut[i011 + c] + (lut[i111 + c] - lut[i011 + c]) * dr;
-    const c0 = c00 + (c10 - c00) * dg;
-    const c1 = c01 + (c11 - c01) * dg;
-    out[c] = c0 + (c1 - c0) * db;
+  const sr = 3, sg = size * 3, sb = size * size * 3;
+  const i000 = (b0 * size + g0) * size * 3 + r0 * 3;
+  // Vertici del tetraedro: dal più vicino all'origine al più lontano, seguendo l'ordine delle frazioni.
+  let a: number, c: number, wa: number, wb: number, wc: number;
+  if (dr >= dg) {
+    if (dg >= db) { a = i000 + sr; c = i000 + sr + sg; wa = dr - dg; wb = dg - db; wc = db; }
+    else if (dr >= db) { a = i000 + sr; c = i000 + sr + sb; wa = dr - db; wb = db - dg; wc = dg; }
+    else { a = i000 + sb; c = i000 + sr + sb; wa = db - dr; wb = dr - dg; wc = dg; }
+  } else {
+    if (db >= dg) { a = i000 + sb; c = i000 + sg + sb; wa = db - dg; wb = dg - dr; wc = dr; }
+    else if (db >= dr) { a = i000 + sg; c = i000 + sg + sb; wa = dg - db; wb = db - dr; wc = dr; }
+    else { a = i000 + sg; c = i000 + sr + sg; wa = dg - dr; wb = dr - db; wc = db; }
   }
-  return out;
+  const i111 = i000 + sr + sg + sb;
+  const w0 = 1 - wa - wb - wc;
+  for (let k = 0; k < 3; k += 1) out[k] = w0 * lut[i000 + k] + wa * lut[a + k] + wb * lut[c + k] + wc * lut[i111 + k];
+}
+
+/** Rumore deterministico in [-0,5; 0,5) per pixel: lo stesso a schermo e nell'esportazione, niente bande nelle sfumature. */
+function ditherAt(index: number): number {
+  let x = Math.imul(index ^ 0x9e3779b9, 0x85ebca6b);
+  x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16;
+  return (x >>> 0) / 4294967296 - 0.5;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -155,12 +174,16 @@ export const sanitizeLookAmount = (value: number): number => (Number.isFinite(va
 export function applyLookToPixels(pixels: Uint8ClampedArray, lut: Float32Array, size: number, amount: number): void {
   const mix = sanitizeLookAmount(amount) / 100;
   if (mix === 0) return;
+  const out: [number, number, number] = [0, 0, 0];
+  // Il risultato ha più precisione degli 8 bit dell'immagine: un rumore di mezzo livello prima dell'arrotondamento
+  // (dithering) evita le bande nei cieli e nelle sfumature dopo curve e look forti.
   for (let i = 0; i < pixels.length; i += 4) {
     const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-    const out = sampleLook(lut, size, r / 255, g / 255, b / 255);
-    pixels[i] = r + (out[0] * 255 - r) * mix;
-    pixels[i + 1] = g + (out[1] * 255 - g) * mix;
-    pixels[i + 2] = b + (out[2] * 255 - b) * mix;
+    sampleInto(lut, size, r / 255, g / 255, b / 255, out);
+    const noise = ditherAt(i >>> 2);
+    pixels[i] = r + (out[0] * 255 - r) * mix + noise;
+    pixels[i + 1] = g + (out[1] * 255 - g) * mix + noise;
+    pixels[i + 2] = b + (out[2] * 255 - b) * mix + noise;
   }
 }
 

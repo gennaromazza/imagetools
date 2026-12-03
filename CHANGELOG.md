@@ -32,6 +32,14 @@
 
 
 
+## 2026-12-03 - Album Flow 0.2.63
+
+- Migliorato: cursori fluidi nella finestra «Colore». Durante il trascinamento la foto si ridisegna su tela a ogni fotogramma con una bozza (tabella 17³ su 640 px, circa 20 ms invece di circa 100 ms più la codifica JPEG); dopo 180 ms di pausa arriva la versione piena (33³ sull'anteprima intera). Le foto dello spread dietro la finestra ricalcolano solo a cursore fermo, l'istogramma dopo 200 ms. Misurati circa 39 fps durante un trascinamento continuo.
+- Migliorato: Mixer colori, Vividezza e mixer del bianco e nero lavorano in OKLCH (spazio percettivo): la tonalità resta stabile quando si cambia saturazione o luminanza, i colori fuori gamma perdono solo croma (mappatura della gamma a tonalità e luminosità costanti). I colori del mixer restano gli stessi otto, misurati nel nuovo spazio.
+- Migliorato: le LUT (look e correzioni fuse) si applicano con interpolazione tetraedrica, esatta sulla diagonale dei grigi, e con un dithering deterministico di mezzo livello che elimina le bande nelle sfumature; stesso risultato a schermo e nell'esportazione.
+- Sito: pagine «Editor del colore» e «Look da LUT» aggiornate con le nuove specifiche.
+- Interno: `gradeTable` con lato variabile, cache delle tabelle in `render/lookImage.ts`, `components/GradedCanvas.tsx`, `rgbToOklch`/`oklchToRgb` in `model/colorTone.ts`. Due nuovi test in `test:album-flow-tone` (precisione e colori percettivi).
+
 ## 2026-12-03 - Album Flow 0.2.62
 
 - Nuovo: finestra «Colore» (pulsante «Colore» nella colonna sinistra, dopo «Scambia le due pagine»): la foto selezionata in grande con i pannelli Look, Base, Curva, Color grading, Mixer colori, Copia e applica, Abbina ai colori dello spread e File originale. ← → passano alla foto precedente o successiva dell'album, anche negli spread vicini; «Prima» e \ mostrano l'originale; Ctrl/⌘+Z annulla anche dentro la finestra. Il pulsante colore della barra della foto è stato tolto (più spazio sugli schermi piccoli).

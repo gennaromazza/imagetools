@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyTone, CURVE_MAX_POINTS, curveTable, gradeTable, GRADE_SIZE, isNeutralTone, sameTone, sanitizeCurve, sanitizeTone, setColorTone, toneKey } from "./colorTone";
+import { applyTone, CURVE_MAX_POINTS, oklchToRgb, rgbToOklch, curveTable, gradeTable, GRADE_SIZE, isNeutralTone, sameTone, sanitizeCurve, sanitizeTone, setColorTone, toneKey } from "./colorTone";
 import { albumAssetIds, chapterAssetIds, colorClipOf, COLOR_PARTS, copyColorCorrection, pasteColor, setColorAdjust } from "./colorOps";
 import { applyTransform, colorTransform } from "./colorAdjust";
 import { clippingMask, finishPixels, histogramOf, whiteBalanceFor } from "./colorPixels";
-import { decodeLook, lookFromCube, parseCube, sampleLook } from "./colorLook";
+import { applyLookToPixels, decodeLook, lookFromCube, parseCube, sampleLook } from "./colorLook";
 import { assertProjectInvariants, makeProject } from "./fixtures";
 import { assignAssets, createChapter } from "./chapters";
 import { autoBuildAlbum, DEFAULT_AUTO_BUILD } from "./autobuild";
@@ -221,4 +221,49 @@ test("Foto finita: istogramma, luci bruciate e ombre chiuse, contagocce del bian
   assert.equal(whiteBalanceFor([0.4, 0.5, 0.72], undefined)?.temperature, 100, "un blu forte arriva al massimo del cursore");
   assert.equal(whiteBalanceFor([0.005, 0.005, 0.005], undefined), null, "troppo scuro");
   assert.equal(whiteBalanceFor([1, 1, 1], undefined), null, "bruciato");
+});
+
+test("Precisione: interpolazione tetraedrica fedele sui grigi, dithering che non sposta la media né crea salti", () => {
+  // Una LUT che sui grigi è lineare ma fuori dalla diagonale è molto storta: la tetraedrica resta esatta sui grigi.
+  const size = 5, lut = new Float32Array(size ** 3 * 3);
+  for (let b = 0; b < size; b += 1) for (let g = 0; g < size; g += 1) for (let r = 0; r < size; r += 1) {
+    const i = ((b * size + g) * size + r) * 3, v = (r + g + b) / (3 * (size - 1));
+    lut[i] = r === g && g === b ? v : (r / (size - 1)) ** 2; lut[i + 1] = r === g && g === b ? v : g / (size - 1); lut[i + 2] = r === g && g === b ? v : 1 - b / (size - 1);
+  }
+  for (const v of [0.1, 0.33, 0.5, 0.77, 0.95]) {
+    const [r, g, b] = sampleLook(lut, size, v, v, v);
+    close(r, v, 1e-6, `grigio ${v} rosso`); close(g, v, 1e-6, `grigio ${v} verde`); close(b, v, 1e-6, `grigio ${v} blu`);
+  }
+  const identity = new Float32Array(2 ** 3 * 3);
+  for (let b = 0; b < 2; b += 1) for (let g = 0; g < 2; g += 1) for (let r = 0; r < 2; r += 1) identity.set([r, g, b], ((b * 2 + g) * 2 + r) * 3);
+  const pixels = new Uint8ClampedArray(4096 * 4);
+  for (let i = 0; i < 4096; i += 1) pixels.set([i % 256, 128, 200, 255], i * 4);
+  const before = Uint8ClampedArray.from(pixels);
+  applyLookToPixels(pixels, identity, 2, 100);
+  let sum = 0, worst = 0;
+  for (let i = 0; i < pixels.length; i += 4) { sum += pixels[i + 1] - before[i + 1]; worst = Math.max(worst, Math.abs(pixels[i] - before[i]), Math.abs(pixels[i + 1] - before[i + 1])); }
+  assert.ok(worst <= 1, "il dithering sposta al massimo di un livello");
+  assert.ok(Math.abs(sum / 4096) < 0.05, "e in media non sposta nulla");
+  const again = Uint8ClampedArray.from(before);
+  applyLookToPixels(again, identity, 2, 100);
+  assert.deepEqual(again, pixels, "stesso risultato a ogni calcolo (schermo ed esportazione uguali)");
+});
+
+test("Colori percettivi: OKLCH va e torna, saturare un blu non lo fa diventare viola, i colori restano nella gamma", () => {
+  for (const color of [[0.2, 0.4, 0.9], [0.9, 0.6, 0.4], [0.3, 0.7, 0.2], [0.5, 0.5, 0.5], [1, 0, 0]] as Array<[number, number, number]>) {
+    const back = oklchToRgb(...rgbToOklch(...color));
+    for (let k = 0; k < 3; k += 1) close(back[k], color[k], 1e-4, `andata e ritorno ${color}`);
+  }
+  const blue: [number, number, number] = [0.25, 0.35, 0.85];
+  const hueBefore = rgbToOklch(...blue)[2];
+  const boosted = applyTone(...blue, { mixer: { blue: { saturation: 100 } } });
+  close(rgbToOklch(...boosted)[2], hueBefore, 2, "tonalità del blu saturato");
+  for (const tone of [{ vibrance: 100 }, { mixer: { red: { saturation: 100, luminance: 100 }, blue: { saturation: 100, hue: 100 } } }]) {
+    for (const color of [[1, 0.1, 0.1], [0.1, 0.1, 1], [0.95, 0.9, 0.2]] as Array<[number, number, number]>) {
+      const out = applyTone(...color, tone);
+      assert.ok(out.every((v) => v >= 0 && v <= 1 && Number.isFinite(v)), `dentro la gamma: ${out}`);
+    }
+  }
+  const lightBefore = rgbToOklch(...blue)[0];
+  close(rgbToOklch(...applyTone(...blue, { vibrance: 100 }))[0], lightBefore, 0.01, "la vividezza non cambia la luminosità percettiva");
 });

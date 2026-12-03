@@ -203,17 +203,6 @@ function chromaOf(hue: number): [number, number, number] {
 /** Quanto spinge il Color grading alla saturazione 100. */
 const GRADE_STRENGTH = 0.22;
 
-function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  if (max === min) return [0, 0, l];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  h *= 60;
-  return [h, s, l];
-}
-
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   if (s <= 0) return [l, l, l];
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
@@ -231,17 +220,72 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   return [channel(hue + 1 / 3), channel(hue), channel(hue - 1 / 3)];
 }
 
-/** Pesi dei colori del mixer per una tonalità: i due colori vicini si dividono il pixel, con un passaggio lineare. */
+// ---- Spazio percettivo OKLab / OKLCH (Björn Ottosson, 2020): tonalità che non virano cambiando saturazione o luminosità.
+
+const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toGamma = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+
+/** sRGB (0-1) → OKLCH: luminosità percettiva 0-1, croma, tonalità in gradi. */
+export function rgbToOklch(r: number, g: number, b: number): [number, number, number] {
+  const lr = toLinear(r), lg = toLinear(g), lb = toLinear(b);
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const h = (Math.atan2(B, A) * 180) / Math.PI;
+  return [L, Math.hypot(A, B), h < 0 ? h + 360 : h];
+}
+
+/** OKLCH → sRGB lineare non tagliato (può uscire da 0-1). */
+function oklchToLinear(L: number, C: number, h: number): [number, number, number] {
+  const rad = (h * Math.PI) / 180;
+  const A = C * Math.cos(rad), B = C * Math.sin(rad);
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+}
+
+const inGamut = ([r, g, b]: readonly number[]) => r >= -1e-4 && g >= -1e-4 && b >= -1e-4 && r <= 1.0001 && g <= 1.0001 && b <= 1.0001;
+
+/**
+ * OKLCH → sRGB (0-1). Se il colore chiesto non esiste in sRGB si riduce solo il croma, tenendo tonalità e luminosità
+ * (mappatura della gamma): un colore spinto troppo diventa meno saturo, non cambia tinta né si appiattisce in un tono pieno.
+ */
+export function oklchToRgb(L: number, C: number, h: number): [number, number, number] {
+  const light = clampTo(L, 0, 1);
+  let rgb = oklchToLinear(light, C, h);
+  if (!inGamut(rgb)) {
+    let lo = 0, hi = C;
+    for (let i = 0; i < 14; i += 1) { const mid = (lo + hi) / 2; if (inGamut(oklchToLinear(light, mid, h))) lo = mid; else hi = mid; }
+    rgb = oklchToLinear(light, lo, h);
+  }
+  return [toGamma(unit(rgb[0])), toGamma(unit(rgb[1])), toGamma(unit(rgb[2]))];
+}
+
+/** Tonalità OKLCH dei colori del mixer: le stesse tinte pure di prima (rosso 0°, arancio 30°… in HSL) misurate nello spazio percettivo. */
+const BAND_OK_HUES: Record<PhotoColorBand, number> = Object.fromEntries(COLOR_BANDS.map((band) => [band, rgbToOklch(...hslToRgb(BAND_HUES[band], 1, 0.5))[2]])) as Record<PhotoColorBand, number>;
+
+/** Pesi dei colori del mixer per una tonalità OKLCH: i due colori vicini si dividono il pixel, con un passaggio lineare. */
 function bandWeights(hue: number): Array<[PhotoColorBand, number]> {
-  const h = ((hue % 360) + 360) % 360;
+  const first = BAND_OK_HUES[COLOR_BANDS[0]];
+  let h = ((hue % 360) + 360) % 360;
+  if (h < first) h += 360;
   for (let i = 0; i < COLOR_BANDS.length; i += 1) {
     const from = COLOR_BANDS[i], to = COLOR_BANDS[(i + 1) % COLOR_BANDS.length];
-    const start = BAND_HUES[from];
-    const end = BAND_HUES[to] + (i === COLOR_BANDS.length - 1 ? 360 : 0);
+    const start = BAND_OK_HUES[from];
+    const end = BAND_OK_HUES[to] + (i === COLOR_BANDS.length - 1 ? 360 : 0);
     if (h >= start && h < end) { const t = (h - start) / (end - start); return [[from, 1 - t], [to, t]]; }
   }
   return [["red", 1]];
 }
+
+/** Croma OKLCH oltre il quale un colore conta «pieno» nel mixer (sotto, l'effetto sfuma fino a zero sui grigi). */
+const CHROMA_PRESENT = 0.08;
+/** Croma di un colore già molto saturo, per la Vividezza. */
+const CHROMA_VIVID = 0.25;
 
 /** Spostamento di tonalità massimo del mixer (gradi). */
 const MIX_HUE = 30;
@@ -279,41 +323,43 @@ function toneStep(tone: PhotoColorTone, r0: number, g0: number, b0: number): [nu
   }
   if (tone.mono) {
     // 3a. Bianco e nero: ogni colore schiarisce o scurisce il suo grigio (come il mixer B/N di Lightroom).
-    const [h, s] = rgbToHsl(r, g, b);
     let gray = luma(r, g, b);
-    if (s > 0 && tone.mono.mix) {
-      let shift = 0;
-      for (const [band, weight] of bandWeights(h)) shift += weight * ((tone.mono.mix[band] ?? 0) / TONE_LIMIT);
-      gray = unit(gray * (1 + shift * MONO_STRENGTH * Math.min(1, s * 2)));
+    if (tone.mono.mix) {
+      const [, c, h] = rgbToOklch(r, g, b);
+      if (c > 1e-4) {
+        let shift = 0;
+        for (const [band, weight] of bandWeights(h)) shift += weight * ((tone.mono.mix[band] ?? 0) / TONE_LIMIT);
+        gray = unit(gray * (1 + shift * MONO_STRENGTH * Math.min(1, c / CHROMA_PRESENT)));
+      }
     }
     r = g = b = gray;
   } else {
-    // 3b. Mixer colori e Vividezza.
-    if (tone.mixer) {
-      const [h, s, l] = rgbToHsl(r, g, b);
-      if (s > 0) {
-        let hueShift = 0, satShift = 0, lightShift = 0;
-        for (const [band, weight] of bandWeights(h)) {
-          const mix = tone.mixer[band];
-          if (!mix || weight <= 0) continue;
-          hueShift += weight * ((mix.hue ?? 0) / TONE_LIMIT) * MIX_HUE;
-          satShift += weight * ((mix.saturation ?? 0) / TONE_LIMIT);
-          lightShift += weight * ((mix.luminance ?? 0) / TONE_LIMIT);
+    // 3b. Mixer colori e Vividezza, in OKLCH: la tonalità resta quella (un blu saturato non diventa viola) e il colore resta nella gamma.
+    if (tone.mixer || tone.vibrance) {
+      let [L, c, h] = rgbToOklch(r, g, b);
+      if (c > 1e-4) {
+        if (tone.mixer) {
+          let hueShift = 0, satShift = 0, lightShift = 0;
+          for (const [band, weight] of bandWeights(h)) {
+            const mix = tone.mixer[band];
+            if (!mix || weight <= 0) continue;
+            hueShift += weight * ((mix.hue ?? 0) / TONE_LIMIT) * MIX_HUE;
+            satShift += weight * ((mix.saturation ?? 0) / TONE_LIMIT);
+            lightShift += weight * ((mix.luminance ?? 0) / TONE_LIMIT);
+          }
+          // I colori poco saturi (pelle chiara, grigi caldi) si muovono meno: niente scatti dove il colore è appena accennato.
+          const presence = Math.min(1, c / CHROMA_PRESENT);
+          h += hueShift * presence;
+          c = Math.max(0, c * (1 + satShift * presence));
+          L = clampTo(L + lightShift * MIX_LIGHT * presence * Math.min(L, 1 - L) * 2, 0, 1);
         }
-        // I colori poco saturi (pelle chiara, grigi caldi) si muovono meno: niente scatti dove il colore è appena accennato.
-        const presence = Math.min(1, s * 2.5);
-        const nextS = unit(s * (1 + satShift * presence));
-        const nextL = unit(l + lightShift * MIX_LIGHT * presence * Math.min(l, 1 - l) * 2);
-        [r, g, b] = hslToRgb(h + hueShift * presence, nextS, nextL);
-      }
-    }
-    if (tone.vibrance) {
-      const [h, s, l] = rgbToHsl(r, g, b);
-      if (s > 0) {
-        // Più effetto sui colori spenti, metà effetto sulla pelle (arancioni tra 15° e 50°).
-        const skin = h >= 15 && h <= 50 ? 0.5 : 1;
-        const nextS = unit(s * (1 + (tone.vibrance / TONE_LIMIT) * (1 - s) * skin * VIBRANCE_STRENGTH));
-        [r, g, b] = hslToRgb(h, nextS, l);
+        if (tone.vibrance) {
+          // Più effetto sui colori spenti, metà effetto sulla pelle (tonalità OKLCH fra 35° e 80°).
+          const skin = h >= 35 && h <= 80 ? 0.5 : 1;
+          const room = Math.max(0, 1 - c / CHROMA_VIVID);
+          c = Math.max(0, c * (1 + (tone.vibrance / TONE_LIMIT) * room * skin * VIBRANCE_STRENGTH));
+        }
+        [r, g, b] = oklchToRgb(L, c, h);
       }
     }
   }
@@ -341,11 +387,11 @@ export const GRADE_SIZE = 33;
  * Una sola LUT 3D (`GRADE_SIZE`³, rosso più veloce) con il look mescolato all'intensità e poi Luci/Ombre, Color grading e Mixer.
  * `null` se non c'è nulla da fare (nessun look o intensità zero, e nessuna correzione).
  */
-export function gradeTable(look: { lut: Float32Array; size: number } | undefined, amount: number, value: PhotoColorTone | undefined | null): Float32Array | null {
+export function gradeTable(look: { lut: Float32Array; size: number } | undefined, amount: number, value: PhotoColorTone | undefined | null, size = GRADE_SIZE): Float32Array | null {
   const tone = sanitizeTone(value);
   const mix = look ? clampTo(finite(amount), 0, 100) / 100 : 0;
   if (!tone && mix === 0) return null;
-  const n = GRADE_SIZE;
+  const n = Math.max(2, Math.round(size));
   const out = new Float32Array(n * n * n * 3);
   let index = 0;
   for (let bi = 0; bi < n; bi += 1) for (let gi = 0; gi < n; gi += 1) for (let ri = 0; ri < n; ri += 1) {

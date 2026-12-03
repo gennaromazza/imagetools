@@ -10,7 +10,7 @@ import { ColorLooksContext } from "./useLookSrc";
 /** Lato lungo dei pixel analizzati: basta per l'istogramma, l'avviso dei tagli e il contagocce, e si ricalcola in pochi millisecondi. */
 const ANALYSIS_PIXELS = 720;
 /** Attesa dopo l'ultimo ritocco prima di ricalcolare: mentre si trascina un cursore resta il risultato precedente. */
-const SETTLE_MS = 90;
+const SETTLE_MS = 200;
 
 export interface PhotoPixels {
   width: number;

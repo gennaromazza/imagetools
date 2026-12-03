@@ -1,6 +1,6 @@
 import type { AlbumColorLook, PhotoColorTone } from "@photo-tools/shared-types";
 import { applyLookToPixels, decodeLook } from "../model/colorLook";
-import { GRADE_SIZE, gradeTable, isNeutralTone } from "../model/colorTone";
+import { GRADE_SIZE, gradeTable, isNeutralTone, toneKey } from "../model/colorTone";
 
 /**
  * Il look (LUT 3D) applicato a un'immagine nel browser: si disegna su una tela, si passano i pixel nella LUT e si rilegge.
@@ -20,10 +20,23 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 /** La tabella da applicare: il look da solo (con l'intensità) o, se ci sono correzioni tonali, look e correzioni fusi in una LUT. */
 export interface GradeTable { lut: Float32Array; size: number; amount: number }
 
-export function gradeFor(look: AlbumColorLook | undefined, amount: number, tone: PhotoColorTone | undefined): GradeTable | null {
+/** Lato della tabella veloce usata mentre si trascina un cursore: 17³ si calcola in pochi millisecondi. */
+export const DRAFT_GRADE_SIZE = 17;
+
+/** Le ultime tabelle calcolate: anteprima, istogramma ed esportazione della stessa foto non le rifanno. */
+const tables = new Map<string, GradeTable | null>();
+
+/** La tabella da applicare; `size` più piccolo per l'anteprima mentre si trascina (stesso calcolo, meno punti). */
+export function gradeFor(look: AlbumColorLook | undefined, amount: number, tone: PhotoColorTone | undefined, size = GRADE_SIZE): GradeTable | null {
   if (isNeutralTone(tone)) return look && amount > 0 ? { lut: decodeLook(look), size: look.size, amount } : null;
-  const lut = gradeTable(look ? { lut: decodeLook(look), size: look.size } : undefined, amount, tone);
-  return lut ? { lut, size: GRADE_SIZE, amount: 100 } : null;
+  const key = `${look?.id ?? "-"}|${amount}|${toneKey(tone)}|${size}`;
+  const hit = tables.get(key);
+  if (hit !== undefined) { tables.delete(key); tables.set(key, hit); return hit; }
+  const lut = gradeTable(look ? { lut: decodeLook(look), size: look.size } : undefined, amount, tone, size);
+  const grade = lut ? { lut, size, amount: 100 } : null;
+  tables.set(key, grade);
+  while (tables.size > 8) tables.delete(tables.keys().next().value as string);
+  return grade;
 }
 
 async function gradedCanvas(src: string, grade: GradeTable): Promise<HTMLCanvasElement> {

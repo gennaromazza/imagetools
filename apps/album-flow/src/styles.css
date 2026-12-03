@@ -224,6 +224,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .colordlg__wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); font-size: 13px; }
 .colordlg__badge { position: absolute; left: 28px; top: 28px; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: var(--text); font-size: 12px; }
 .colordlg__panel { min-height: 0; overflow-y: auto; padding: 14px 16px 20px; border-left: 1px solid var(--line); background: var(--bg-panel); }
+.colordlg__frame canvas.colordlg__graded { position: absolute; left: 50%; top: 50%; user-select: none; }
 .colordlg__frame canvas.colordlg__clip { position: absolute; left: 50%; top: 50%; pointer-events: none; image-rendering: pixelated; }
 .colordlg__frame.is-picking, .colordlg__frame.is-picking img { cursor: crosshair; }
 .colordlg__badge--pick { left: auto; right: 28px; background: rgba(184, 154, 99, 0.85); color: #1f2421; }

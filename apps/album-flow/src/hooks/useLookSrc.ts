@@ -62,8 +62,9 @@ export function useLookSrc(src: string, colorLook: PhotoColorLook | undefined, c
         : look ? lookCache(`${look.id}|${src}`, () => lookObjectUrl(src, { lut: decodeLook(look), size: look.size, amount: 100 })) : Promise.resolve(null);
       void job.then((url) => { if (alive) setState({ src: url ?? "", for: src, opacity: toned ? 1 : amount / 100, toned }); });
     };
-    // Mentre si trascina un cursore tonale si calcola solo quando la mano si ferma un attimo.
-    const timer = toned ? setTimeout(run, 70) : null;
+    // Mentre si trascina un cursore si calcola solo quando la mano si ferma: la finestra «Colore» ha la sua anteprima veloce,
+    // e le foto dello spread dietro non devono rubarle tempo a ogni scatto del cursore.
+    const timer = toned ? setTimeout(run, 260) : null;
     if (!timer) run();
     return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [src, signature, look, toned, amount]);
