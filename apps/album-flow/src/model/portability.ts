@@ -4,6 +4,7 @@ import { leafIds, removeLeaf, validateTree } from "../engine/tree";
 import { MAX_ANGLE, MAX_ITEMS_PER_AREA, MAX_SHAPE, MAX_ZOOM, MIN_SHAPE, MIN_ZOOM, STYLE_LIMITS } from "./defaults";
 import { normalizeArea, type Project } from "./project";
 import { CUBE_MAX_GRID, lookTableLength } from "./colorLook";
+import { COLOR_BANDS, TONE_RANGES } from "./colorTone";
 
 export const PROJECT_FORMAT = "filex-album-project";
 export const PROJECT_VERSION = 2;
@@ -162,6 +163,27 @@ function validateProject(value: unknown): asserts value is AlbumProjectV2 {
     if (asset.colorAdjust !== undefined) {
       const adjust = record(asset.colorAdjust, `assets[${index}].colorAdjust`);
       for (const key of ["brightness", "contrast", "saturation", "temperature", "tint"]) optionalNumber(adjust[key], `assets[${index}].colorAdjust.${key}`, -100, 100);
+    }
+    if (asset.colorTone !== undefined) {
+      const where = `assets[${index}].colorTone`;
+      const tone = record(asset.colorTone, where);
+      optionalNumber(tone.highlights, `${where}.highlights`, -100, 100);
+      optionalNumber(tone.shadows, `${where}.shadows`, -100, 100);
+      if (tone.grading !== undefined) {
+        for (const [range, raw] of Object.entries(record(tone.grading, `${where}.grading`))) {
+          if (!(TONE_RANGES as readonly string[]).includes(range)) fail(`${where}.grading: intervallo tonale sconosciuto «${range}».`);
+          const grade = record(raw, `${where}.grading.${range}`);
+          num(grade.hue, `${where}.grading.${range}.hue`, 0, 360);
+          num(grade.saturation, `${where}.grading.${range}.saturation`, 0, 100);
+        }
+      }
+      if (tone.mixer !== undefined) {
+        for (const [band, raw] of Object.entries(record(tone.mixer, `${where}.mixer`))) {
+          if (!(COLOR_BANDS as readonly string[]).includes(band)) fail(`${where}.mixer: colore sconosciuto «${band}».`);
+          const mix = record(raw, `${where}.mixer.${band}`);
+          for (const key of ["hue", "saturation", "luminance"]) optionalNumber(mix[key], `${where}.mixer.${band}.${key}`, -100, 100);
+        }
+      }
     }
     if (asset.colorLook !== undefined) {
       const look = record(asset.colorLook, `assets[${index}].colorLook`);

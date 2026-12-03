@@ -7,7 +7,7 @@ import { getMedia } from "../model/mediaStore";
 import { canvasMeasure, embeddedFontCss, loadFonts } from "./fonts";
 import { exportSpreadsWith, safeFileName, type ExportOptions, type ExportWriter } from "./export-core";
 import { lookOf } from "../model/colorLook";
-import { lookDataUrl } from "./lookImage";
+import { gradeFor, lookDataUrl } from "./lookImage";
 
 export { safeFileName, spreadFileName } from "./export-core";
 
@@ -24,9 +24,10 @@ export async function embedSpreadAssets(project: AlbumProjectV2, spread: AlbumSp
   for (const asset of project.assets) {
     if (!ids.has(asset.id)) continue;
     const plain = await assetToDataUrl(asset, maxDimension);
-    // Il look (LUT) entra nell'immagine incorporata; i cursori restano il filtro SVG che lo spread applica dopo, come a schermo.
-    const look = lookOf(project, asset.colorLook);
-    const url = plain && look && asset.colorLook ? (await lookDataUrl(plain, look, asset.colorLook.amount)) ?? plain : plain;
+    // Il look (LUT) e Luci/Ombre, Color grading e Mixer entrano nell'immagine incorporata; i cursori restano il filtro SVG
+    // che lo spread applica dopo, come a schermo.
+    const grade = gradeFor(lookOf(project, asset.colorLook), asset.colorLook?.amount ?? 100, asset.colorTone);
+    const url = plain && grade ? (await lookDataUrl(plain, grade)) ?? plain : plain;
     result.set(asset.id, url ? { ...asset, previewUrl: url } : { ...asset, previewUrl: undefined });
   }
   return result;

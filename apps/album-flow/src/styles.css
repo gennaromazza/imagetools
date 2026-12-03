@@ -176,7 +176,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 }
 .popover--wide { min-width: 250px; }
 .popover--info { min-width: 270px; max-width: 360px; }
-.popover--color { width: 340px; max-width: 92vw; }
 .coloredit { display: grid; gap: 8px; }
 .coloredit__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .coloredit__group { display: grid; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1)); }
@@ -186,6 +185,43 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .coloredit__select option { background: var(--bg-elevated); }
 .coloredit__confirm { display: grid; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(184, 154, 99, 0.12); border: 1px solid rgba(184, 154, 99, 0.45); }
 .coloredit__note { margin: 0; color: var(--accent-bright); }
+.coloredit__panel { border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1)); padding-top: 8px; }
+.coloredit__panel:first-child { border-top: 0; padding-top: 0; }
+.coloredit__panel > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; padding: 2px 0 6px; }
+.coloredit__panel > summary::-webkit-details-marker { display: none; }
+.coloredit__panel > summary::before { content: "▸"; color: var(--text-muted); font-size: 10px; margin-right: 6px; transition: transform 120ms ease; }
+.coloredit__panel[open] > summary::before { transform: rotate(90deg); }
+.coloredit__panel > summary .coloredit__title { flex: 1; display: inline-flex; align-items: center; gap: 6px; }
+.coloredit__body { display: grid; gap: 8px; padding-bottom: 6px; }
+.coloredit__dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 4px; }
+.coloredit__reset { border: 0; background: none; color: var(--text-muted); font-size: 11px; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+.coloredit__reset:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+.coloredit__reset:disabled { opacity: 0.35; cursor: default; }
+.coloredit__tabs { display: flex; gap: 6px; }
+.coloredit__tabs .choice { width: auto; height: 30px; padding: 0 10px; font-size: 12px; flex: 1; display: inline-flex; gap: 2px; }
+.coloredit__tabs .choice.is-active { color: var(--text); border-color: var(--accent); }
+.coloredit__track { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 999px; }
+.coloredit__bands { display: flex; gap: 8px; flex-wrap: wrap; }
+.coloredit__band { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; position: relative; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
+.coloredit__band.is-active { border-color: var(--text); }
+.coloredit__band.is-set::after { content: ""; position: absolute; right: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.coloredit__bandname { margin: 0; color: var(--text-muted); }
+.coloredit__check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
+
+/* Finestra «Colore»: la foto in grande e i pannelli a destra, come lo Sviluppo di Lightroom. */
+.colordlg { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--bg); }
+.colordlg__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bg-panel); }
+.colordlg__title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.colordlg__title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.colordlg__tools { display: flex; align-items: center; gap: 6px; flex: none; }
+.colordlg__tools .btn.is-active { border-color: var(--accent); color: var(--text); }
+.colordlg__body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 360px); }
+.colordlg__view { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
+.colordlg__frame { position: relative; width: min(100cqw - 40px, (100cqh - 40px) * var(--ratio, 1.5)); }
+.colordlg__frame img { position: absolute; left: 50%; top: 50%; object-fit: fill; user-select: none; }
+.colordlg__wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); font-size: 13px; }
+.colordlg__badge { position: absolute; left: 28px; top: 28px; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: var(--text); font-size: 12px; }
+.colordlg__panel { min-height: 0; overflow-y: auto; padding: 14px 16px 20px; border-left: 1px solid var(--line); background: var(--bg-panel); }
 .popover__title { font-weight: 600; font-size: 13px; }
 .popover__hint { font-size: 11.5px; color: var(--text-faint); max-width: 270px; }
 .popover__section { display: grid; gap: 6px; }
@@ -758,7 +794,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
   .strip { gap: 3px; padding: 4px 3px; }
   .strip__btn, .strip__pair .strip__btn { width: 38px; height: 24px; border-radius: 8px; }
   .strip__btn svg { width: 16px; height: 16px; }
-  .strip__pair { gap: 3px; }
+  /* «Stesso stile» e «Scambia» affiancati: lo spazio liberato tiene in vista «Colore» in fondo alla striscia. */
+  .strip__pair { flex-direction: row; gap: 3px; }
+  .strip__pair .strip__btn { width: 23px; }
   .strip .numfield__input { width: 40px; padding: 1px; font-size: 11.5px; }
   .strip .numfield__label { font-size: 8px; }
   .strip .dot { width: 14px; height: 14px; }

@@ -1,5 +1,7 @@
 import type { PhotoColorAdjust } from "@photo-tools/shared-types";
 import { colorTransform, sameAdjust, sanitizeAdjust } from "./colorAdjust";
+import { lookOf, setColorLook } from "./colorLook";
+import { setColorTone } from "./colorTone";
 import { averageStats, computeStats, solveMatch, type ColorStats } from "./colorMatch";
 import { touch, type Project } from "./project";
 
@@ -11,6 +13,28 @@ export function spreadAssetIds(project: Project, spreadId: string): string[] {
   const spread = project.spreads.find((candidate) => candidate.id === spreadId);
   if (!spread) return [];
   return Array.from(new Set(spread.areas.flatMap((area) => area.items.map((item) => item.assetId))));
+}
+
+/** Le foto di una pagina (area) dello spread, senza ripetizioni. */
+export function areaAssetIds(project: Project, spreadId: string, areaIndex: number): string[] {
+  const area = project.spreads.find((candidate) => candidate.id === spreadId)?.areas[areaIndex];
+  return area ? Array.from(new Set(area.items.map((item) => item.assetId))) : [];
+}
+
+/**
+ * Copia il colore di una foto su altre: sempre il look con la sua intensità (o la sua assenza);
+ * con `everything` anche i cursori, Luci/Ombre, Color grading e Mixer. Lo stesso progetto se non cambia nulla.
+ */
+export function copyColorCorrection(project: Project, fromId: string, toIds: readonly string[], everything: boolean): Project {
+  const source = project.assets.find((asset) => asset.id === fromId);
+  if (!source) return project;
+  const targets = toIds.filter((id) => id !== fromId);
+  let next = setColorLook(project, targets, lookOf(project, source.colorLook), source.colorLook?.amount ?? 100);
+  if (everything) {
+    next = setColorAdjust(next, targets, source.colorAdjust);
+    next = setColorTone(next, targets, source.colorTone);
+  }
+  return next;
 }
 
 /** Imposta (o toglie, con `undefined`) la correzione colore di una o più foto. Lo stesso progetto se non cambia nulla. */

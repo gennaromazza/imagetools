@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import type { AlbumArea, AlbumSplitMode, AreaAlign, AreaStyle } from "@photo-tools/shared-types";
 import { SPLIT_MODES } from "../engine/geometry";
 import { BACKGROUND_SWATCHES, STYLE_LIMITS } from "../model/defaults";
+import { useNewFeature } from "../hooks/useNewFeature";
 import { Icon, type IconName } from "./icons";
 import { ColorDots, NumberField, Popover } from "./ui";
 
@@ -48,12 +49,19 @@ export interface AreaStripProps {
   onLock: (locked: boolean) => void;
   onFree: () => void;
   onRestore: () => void;
+  /** Apre la finestra «Colore» (solo nella striscia di sinistra). */
+  onColor?: () => void;
+  /** Qualche foto dello spread ha già un colore regolato. */
+  colorActive?: boolean;
+  /** Lo spread non ha foto: niente da colorare. */
+  colorEmpty?: boolean;
 }
 
 /** Striscia verticale di controlli di un'area di lavoro: mescola, spazio, margine, bordo, modo, allineamento, divisione. */
 export function AreaStrip(props: AreaStripProps) {
   const { side, area, split, linked, active, twoAreas } = props;
   const [popover, setPopover] = useState<null | "align" | "split" | "layout">(null);
+  const newColor = useNewFeature("finestra-colore");
   const [confirmBack, setConfirmBack] = useState(false);
   const popoverSide = side === "left" ? "right" : "left";
   const style = area.style;
@@ -138,6 +146,15 @@ export function AreaStrip(props: AreaStripProps) {
           <StripButton icon={linked ? "link" : "unlink"} label="Stesso stile a sinistra e a destra (Ctrl/⌘+L)" onClick={props.onLink} active={linked} />
           <StripButton icon="swap" label="Scambia le due pagine" onClick={props.onSwapAreas} />
         </div>
+      ) : null}
+      {props.onColor ? (
+        <Group caption="COLORE">
+          <div className="anchor">
+            <StripButton icon="colorAdjust" label={props.colorEmpty ? "Colore: metti prima una foto nello spread" : `Colore della foto selezionata (o della prima dello spread): look, luci, ombre, color grading e mixer colori, con copia sulle altre foto${newColor.isNew ? " — novità" : ""}`}
+              onClick={() => { newColor.markSeen(); props.onColor?.(); }} active={props.colorActive} disabled={props.colorEmpty} />
+            {newColor.isNew && !props.colorEmpty ? <span className="new-dot" aria-hidden="true" /> : null}
+          </div>
+        </Group>
       ) : null}
     </aside>
   );

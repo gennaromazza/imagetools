@@ -124,7 +124,7 @@ const lookPath = join(root, "website", "strumenti", "album-flow", "look-lut");
 assert.ok(existsSync(join(lookPath, "index.html")), "pagina del sito sui look da LUT assente");
 const lookPage = readFileSync(join(lookPath, "index.html"), "utf8");
 assert.ok(lookPage.includes('rel="canonical" href="https://filexsuite.com/strumenti/album-flow/look-lut/"'), "canonical della pagina sui look da LUT errato");
-for (const label of ["Carica .cube…", "Nessun look", "Intensità", "Applica a tutto lo spread", "Togli dai miei look", "FileX All Access", "Specifiche tecniche"]) {
+for (const label of ["Carica .cube…", "Nessun look", "Intensità", "Tutto lo spread", "Togli dai miei look", "FileX All Access", "Specifiche tecniche"]) {
   assert.ok(lookPage.includes(label), `la pagina sui look da LUT deve nominare «${label}»`);
   if (!["FileX All Access", "Specifiche tecniche"].includes(label)) assert.ok(src("components/ColorEditor.tsx").includes(label), `«${label}» citato dal sito non esiste più in ColorEditor.tsx`);
 }

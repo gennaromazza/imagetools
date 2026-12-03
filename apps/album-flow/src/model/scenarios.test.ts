@@ -11,7 +11,8 @@ import { applyChapterPreset, assignAssets, BUILTIN_CHAPTER_PRESETS, createChapte
 import { addTextStack, overlaysOf } from "./design";
 import { fixTextDate, ignoreDateMismatch, setEventDate, textDateMismatches } from "./eventDate";
 import { assertProjectInvariants, makeProject } from "./fixtures";
-import { setColorAdjust } from "./colorOps";
+import { areaAssetIds, copyColorCorrection, setColorAdjust, spreadAssetIds } from "./colorOps";
+import { setColorTone } from "./colorTone";
 import { lookFromCube, parseCube, setColorLook } from "./colorLook";
 import { cropFrameTo, visibleFrame } from "./freeCrop";
 import { makeAreaFree, restoreAutomatic, setAreaLocked } from "./layoutLock";
@@ -341,6 +342,8 @@ const OPERATIONS: Operation[] = [
   { name: "cornice davanti o dietro", run: (p, r) => { const entry = maybe(r, itemsOf(p)); return entry ? reorderFrame(p, entry.item.id, r() < 0.5 ? "front" : "back") : p; } },
   { name: "look colore (LUT) su una o più foto", run: (p, r) => { const ids = p.assets.filter(() => r() < 0.3).map((asset) => asset.id); return ids.length ? setColorLook(p, ids, r() < 0.25 ? undefined : pick(r, FUZZ_LOOKS), Math.round(r() * 120) - 10) : p; } },
   { name: "correzione colore di una foto", run: (p, r) => { const asset = maybe(r, p.assets); const v = () => (r() - 0.5) * 240; return asset ? setColorAdjust(p, [asset.id], r() < 0.25 ? undefined : { brightness: v(), contrast: v(), saturation: v(), temperature: v(), tint: v() }) : p; } },
+  { name: "luci, ombre, color grading e mixer colori", run: (p, r) => { const asset = maybe(r, p.assets); const v = () => (r() - 0.5) * 240; return asset ? setColorTone(p, [asset.id], r() < 0.25 ? undefined : { highlights: v(), shadows: v(), grading: { shadows: { hue: r() * 400, saturation: v() }, highlights: { hue: r() * 360, saturation: r() * 100 } }, mixer: { orange: { hue: v(), saturation: v(), luminance: v() }, blue: { saturation: v() } } }) : p; } },
+  { name: "copia il colore su pagina o spread", run: (p, r) => { const spread = maybe(r, p.spreads); if (!spread) return p; const ids = spreadAssetIds(p, spread.id); return ids.length > 1 ? copyColorCorrection(p, pick(r, ids), r() < 0.5 ? ids : areaAssetIds(p, spread.id, Math.floor(r() * spread.areas.length)), r() < 0.5) : p; } },
   { name: "riempi spread", run: (p, r) => { const spread = maybe(r, p.spreads); return spread ? fillSpread(p, spread.id, 1 + Math.floor(r() * 4)) : p; } },
   // Foto simili e momenti: correzioni ai gruppi, varianti nella cella, Auto Build e riempimento con l'analisi della libreria.
   { name: "unisci come simili", run: (p, r) => (p.assets.length >= 3 ? joinPhotos(p, [pick(r, p.assets).id, pick(r, p.assets).id, pick(r, p.assets).id]) : p) },

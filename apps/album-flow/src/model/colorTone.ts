@@ -1,0 +1,254 @@
+import type { PhotoBandMix, PhotoColorBand, PhotoColorTone, PhotoGrade, PhotoToneRange } from "@photo-tools/shared-types";
+import { sampleLook } from "./colorLook";
+import { touch, type Project } from "./project";
+
+/**
+ * Correzioni non lineari stile Lightroom: Luci e Ombre, Color grading (tinta per ombre, mezzitoni e luci) e Mixer colori (per colore).
+ * Lavorano sui valori sRGB (0-1) di ogni pixel, dopo il look e prima dei cursori lineari, sempre in quest'ordine:
+ *   1. Luci e Ombre: una curva della luminanza che non si inverte mai; il colore del pixel resta lo stesso, cambia solo quanto è chiaro;
+ *   2. Color grading: una spinta di colore a luminanza zero, pesata sull'intervallo tonale (la luminosità resta quella);
+ *   3. Mixer colori: tonalità, saturazione e luminanza degli otto colori, con passaggi morbidi fra colori vicini e nessun effetto sui grigi.
+ * Il look e queste correzioni si fondono in una sola LUT 3D per foto ({@link gradeTable}): stesso calcolo a schermo e nell'esportazione.
+ */
+
+export const TONE_LIMIT = 100;
+export const TONE_RANGES: readonly PhotoToneRange[] = ["shadows", "midtones", "highlights"];
+export const COLOR_BANDS: readonly PhotoColorBand[] = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"];
+const BAND_KEYS = ["hue", "saturation", "luminance"] as const;
+
+export const TONE_RANGE_LABELS: Record<PhotoToneRange, string> = { shadows: "Ombre", midtones: "Mezzitoni", highlights: "Luci" };
+export const COLOR_BAND_LABELS: Record<PhotoColorBand, { label: string; swatch: string }> = {
+  red: { label: "Rossi", swatch: "#e5484d" },
+  orange: { label: "Arancioni", swatch: "#f08c2e" },
+  yellow: { label: "Gialli", swatch: "#f2d13a" },
+  green: { label: "Verdi", swatch: "#46b450" },
+  aqua: { label: "Acqua", swatch: "#2fc4c4" },
+  blue: { label: "Blu", swatch: "#3b6fe0" },
+  purple: { label: "Viola", swatch: "#8a4fd8" },
+  magenta: { label: "Magenta", swatch: "#d63fb0" },
+};
+/** Centro di ogni colore sul cerchio delle tonalità (gradi), come nel mixer di Lightroom. */
+const BAND_HUES: Record<PhotoColorBand, number> = { red: 0, orange: 30, yellow: 60, green: 120, aqua: 180, blue: 240, purple: 270, magenta: 300 };
+
+const finite = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const clampTo = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+/** Mezzo punto di precisione, come i cursori lineari. */
+const snap = (value: number, min = -TONE_LIMIT, max = TONE_LIMIT) => Math.round(clampTo(finite(value), min, max) * 2) / 2;
+const snapHue = (value: number) => { const hue = Math.round(finite(value)) % 360; return hue < 0 ? hue + 360 : hue; };
+
+/** I valori nei limiti e arrotondati, senza gli zeri; `undefined` se non resta nessun effetto. Ordine delle chiavi sempre lo stesso. */
+export function sanitizeTone(value: PhotoColorTone | undefined | null): PhotoColorTone | undefined {
+  if (!value) return undefined;
+  const out: PhotoColorTone = {};
+  const highlights = snap(value.highlights ?? 0);
+  const shadows = snap(value.shadows ?? 0);
+  if (highlights) out.highlights = highlights;
+  if (shadows) out.shadows = shadows;
+  const grading: Partial<Record<PhotoToneRange, PhotoGrade>> = {};
+  for (const range of TONE_RANGES) {
+    const grade = value.grading?.[range];
+    const saturation = grade ? snap(grade.saturation, 0, TONE_LIMIT) : 0;
+    if (grade && saturation) grading[range] = { hue: snapHue(grade.hue), saturation };
+  }
+  if (Object.keys(grading).length) out.grading = grading;
+  const mixer: Partial<Record<PhotoColorBand, PhotoBandMix>> = {};
+  for (const band of COLOR_BANDS) {
+    const mix = value.mixer?.[band];
+    if (!mix) continue;
+    const clean: PhotoBandMix = {};
+    for (const key of BAND_KEYS) { const next = snap(mix[key] ?? 0); if (next) clean[key] = next; }
+    if (Object.keys(clean).length) mixer[band] = clean;
+  }
+  if (Object.keys(mixer).length) out.mixer = mixer;
+  return Object.keys(out).length ? out : undefined;
+}
+
+export const isNeutralTone = (value: PhotoColorTone | undefined | null): boolean => sanitizeTone(value) === undefined;
+/** Firma stabile di una correzione (per confronti e cache). */
+export const toneKey = (value: PhotoColorTone | undefined | null): string => JSON.stringify(sanitizeTone(value) ?? {});
+export const sameTone = (a: PhotoColorTone | undefined | null, b: PhotoColorTone | undefined | null): boolean => toneKey(a) === toneKey(b);
+
+// ------------------------------------------------------------------ calcolo
+
+const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const unit = (value: number) => (value <= 0 ? 0 : value >= 1 ? 1 : value);
+
+/** Quanto spostano la luminanza Ombre e Luci al massimo: abbastanza per aprire un controluce, senza bruciare. */
+const TONE_AMPLITUDE = 0.22;
+/** Campane morbide, nulle (e piatte) sul nero e sul bianco: le ombre hanno il massimo verso 0,4, le luci verso 0,6. */
+const SHADOW_BELL = (l: number) => 28.94 * l * l * (1 - l) ** 3;
+const LIGHT_BELL = (l: number) => 28.94 * l ** 3 * (1 - l) ** 2;
+const CURVE_STEPS = 1024;
+
+const curves = new Map<string, Float32Array>();
+
+/** La curva della luminanza per Luci e Ombre, campionata e resa monotona (una curva che si inverte darebbe aloni). */
+function toneCurve(shadows: number, highlights: number): Float32Array {
+  const key = `${shadows}|${highlights}`;
+  const hit = curves.get(key);
+  if (hit) return hit;
+  const curve = new Float32Array(CURVE_STEPS + 1);
+  let previous = 0;
+  for (let i = 0; i <= CURVE_STEPS; i += 1) {
+    const l = i / CURVE_STEPS;
+    const value = unit(l + TONE_AMPLITUDE * ((shadows / TONE_LIMIT) * SHADOW_BELL(l) + (highlights / TONE_LIMIT) * LIGHT_BELL(l)));
+    previous = i === 0 ? value : Math.max(previous, value);
+    curve[i] = previous;
+  }
+  if (curves.size > 64) curves.clear();
+  curves.set(key, curve);
+  return curve;
+}
+
+function readCurve(curve: Float32Array, l: number): number {
+  const position = unit(l) * CURVE_STEPS;
+  const index = Math.min(Math.floor(position), CURVE_STEPS - 1);
+  return curve[index] + (curve[index + 1] - curve[index]) * (position - index);
+}
+
+/** RGB pieno (0-1) di una tonalità, con la sua luminanza tolta: una spinta di colore che non schiarisce né scurisce. */
+function chromaOf(hue: number): [number, number, number] {
+  const [r, g, b] = hslToRgb(hue, 1, 0.5);
+  const l = luma(r, g, b);
+  return [r - l, g - l, b - l];
+}
+
+/** Quanto spinge il Color grading alla saturazione 100. */
+const GRADE_STRENGTH = 0.22;
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60;
+  return [h, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  if (s <= 0) return [l, l, l];
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const channel = (t: number) => {
+    let x = t;
+    if (x < 0) x += 1;
+    if (x > 1) x -= 1;
+    if (x < 1 / 6) return p + (q - p) * 6 * x;
+    if (x < 1 / 2) return q;
+    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+    return p;
+  };
+  const hue = (((h % 360) + 360) % 360) / 360;
+  return [channel(hue + 1 / 3), channel(hue), channel(hue - 1 / 3)];
+}
+
+/** Pesi dei colori del mixer per una tonalità: i due colori vicini si dividono il pixel, con un passaggio lineare. */
+function bandWeights(hue: number): Array<[PhotoColorBand, number]> {
+  const h = ((hue % 360) + 360) % 360;
+  for (let i = 0; i < COLOR_BANDS.length; i += 1) {
+    const from = COLOR_BANDS[i], to = COLOR_BANDS[(i + 1) % COLOR_BANDS.length];
+    const start = BAND_HUES[from];
+    const end = BAND_HUES[to] + (i === COLOR_BANDS.length - 1 ? 360 : 0);
+    if (h >= start && h < end) { const t = (h - start) / (end - start); return [[from, 1 - t], [to, t]]; }
+  }
+  return [["red", 1]];
+}
+
+/** Spostamento di tonalità massimo del mixer (gradi). */
+const MIX_HUE = 30;
+/** Spostamento di luminosità massimo del mixer. */
+const MIX_LIGHT = 0.3;
+
+/** Un pixel (0-1) attraverso Luci/Ombre, Color grading e Mixer colori. */
+export function applyTone(r: number, g: number, b: number, value: PhotoColorTone | undefined | null): [number, number, number] {
+  const tone = sanitizeTone(value);
+  if (!tone) return [r, g, b];
+  return toneStep(tone, r, g, b);
+}
+
+/** Il calcolo vero, su una correzione già ripulita (nella costruzione della tabella si ripulisce una volta sola). */
+function toneStep(tone: PhotoColorTone, r0: number, g0: number, b0: number): [number, number, number] {
+  let r = r0, g = g0, b = b0;
+  if (tone.shadows || tone.highlights) {
+    const l = luma(r, g, b);
+    const next = readCurve(toneCurve(tone.shadows ?? 0, tone.highlights ?? 0), l);
+    if (l > 1e-4) { const k = next / l; r = unit(r * k); g = unit(g * k); b = unit(b * k); }
+    else { r = g = b = next; }
+  }
+  if (tone.grading) {
+    const l = luma(r, g, b);
+    const weights: Record<PhotoToneRange, number> = { shadows: (1 - l) ** 2, midtones: 2 * l * (1 - l), highlights: l * l };
+    let dr = 0, dg = 0, db = 0;
+    for (const range of TONE_RANGES) {
+      const grade = tone.grading[range];
+      if (!grade) continue;
+      const push = weights[range] * (grade.saturation / TONE_LIMIT) * GRADE_STRENGTH;
+      const [cr, cg, cb] = chromaOf(grade.hue);
+      dr += cr * push; dg += cg * push; db += cb * push;
+    }
+    r = unit(r + dr); g = unit(g + dg); b = unit(b + db);
+  }
+  if (tone.mixer) {
+    const [h, s, l] = rgbToHsl(r, g, b);
+    if (s > 0) {
+      let hueShift = 0, satShift = 0, lightShift = 0;
+      for (const [band, weight] of bandWeights(h)) {
+        const mix = tone.mixer[band];
+        if (!mix || weight <= 0) continue;
+        hueShift += weight * ((mix.hue ?? 0) / TONE_LIMIT) * MIX_HUE;
+        satShift += weight * ((mix.saturation ?? 0) / TONE_LIMIT);
+        lightShift += weight * ((mix.luminance ?? 0) / TONE_LIMIT);
+      }
+      // I colori poco saturi (pelle chiara, grigi caldi) si muovono meno: niente scatti dove il colore è appena accennato.
+      const presence = Math.min(1, s * 2.5);
+      const nextS = unit(s * (1 + satShift * presence));
+      const nextL = unit(l + lightShift * MIX_LIGHT * presence * Math.min(l, 1 - l) * 2);
+      [r, g, b] = hslToRgb(h + hueShift * presence, nextS, nextL);
+    }
+  }
+  return [unit(r), unit(g), unit(b)];
+}
+
+/** Lato della tabella che fonde look e correzioni: 33 punti per canale, come i look. */
+export const GRADE_SIZE = 33;
+
+/**
+ * Una sola LUT 3D (`GRADE_SIZE`³, rosso più veloce) con il look mescolato all'intensità e poi Luci/Ombre, Color grading e Mixer.
+ * `null` se non c'è nulla da fare (nessun look o intensità zero, e nessuna correzione).
+ */
+export function gradeTable(look: { lut: Float32Array; size: number } | undefined, amount: number, value: PhotoColorTone | undefined | null): Float32Array | null {
+  const tone = sanitizeTone(value);
+  const mix = look ? clampTo(finite(amount), 0, 100) / 100 : 0;
+  if (!tone && mix === 0) return null;
+  const n = GRADE_SIZE;
+  const out = new Float32Array(n * n * n * 3);
+  let index = 0;
+  for (let bi = 0; bi < n; bi += 1) for (let gi = 0; gi < n; gi += 1) for (let ri = 0; ri < n; ri += 1) {
+    let r = ri / (n - 1), g = gi / (n - 1), b = bi / (n - 1);
+    if (look && mix > 0) {
+      const [lr, lg, lb] = sampleLook(look.lut, look.size, r, g, b);
+      r += (lr - r) * mix; g += (lg - g) * mix; b += (lb - b) * mix;
+    }
+    if (tone) [r, g, b] = toneStep(tone, r, g, b);
+    out[index] = r; out[index + 1] = g; out[index + 2] = b;
+    index += 3;
+  }
+  return out;
+}
+
+/** Imposta (o toglie, con `undefined`) Luci/Ombre, Color grading e Mixer di una o più foto. Lo stesso progetto se non cambia nulla. */
+export function setColorTone(project: Project, assetIds: readonly string[], value: PhotoColorTone | undefined): Project {
+  const next = sanitizeTone(value);
+  const ids = new Set(assetIds);
+  if (!project.assets.some((asset) => ids.has(asset.id) && !sameTone(asset.colorTone, next))) return project;
+  return touch({
+    ...project,
+    assets: project.assets.map((asset) => {
+      if (!ids.has(asset.id) || sameTone(asset.colorTone, next)) return asset;
+      const { colorTone: _old, ...rest } = asset;
+      return next ? { ...rest, colorTone: next } : rest;
+    }),
+  });
+}

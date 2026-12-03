@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, forwardRef } from "react";
 import type { Rect } from "../engine/geometry";
-import type { PhotoColorAdjust, PhotoColorLook } from "@photo-tools/shared-types";
+import type { PhotoColorAdjust, PhotoColorLook, PhotoColorTone } from "@photo-tools/shared-types";
 import { adjustCssFilter } from "../model/colorAdjust";
 import { useLookSrc } from "../hooks/useLookSrc";
 import { imageBox, overflowInset, type Placement } from "../model/placement";
@@ -18,6 +18,8 @@ export interface PhotoBoxProps {
   adjust?: PhotoColorAdjust;
   /** Look da LUT 3D della foto, sotto i cursori: si vede sovrapposto con l'opacità dell'intensità. */
   look?: PhotoColorLook;
+  /** Luci/Ombre, Color grading e Mixer: si fondono con il look in un'immagine sovrapposta. */
+  tone?: PhotoColorTone;
   borderColor?: string;
   className?: string;
   style?: CSSProperties;
@@ -27,7 +29,7 @@ export interface PhotoBoxProps {
 
 /** Una foto dentro la sua cella: cornice, bordo, area visibile e immagine (posizionata e ruotata) in percentuali del contenitore. */
 export const PhotoBox = forwardRef<HTMLDivElement, PhotoBoxProps & React.HTMLAttributes<HTMLDivElement>>(function PhotoBox(
-  { origin, placement, src, rotation, mono, adjust, look, borderColor, className = "", style, children, alt = "", ...rest },
+  { origin, placement, src, rotation, mono, adjust, look, tone, borderColor, className = "", style, children, alt = "", ...rest },
   ref,
 ) {
   const { frame, content, image, borderMm } = placement;
@@ -41,13 +43,12 @@ export const PhotoBox = forwardRef<HTMLDivElement, PhotoBoxProps & React.HTMLAtt
   };
   const contentClip = clipTo(content);
   const borderClip = clipTo({ x: content.x - borderMm, y: content.y - borderMm, w: content.w + borderMm * 2, h: content.h + borderMm * 2 });
-  const lookSrc = useLookSrc(src, look);
+  const graded = useLookSrc(src, look, tone);
   const imageStyle: CSSProperties = { left: pct(box.left), top: pct(box.top), width: pct(box.width), height: pct(box.height), transform: box.rotate ? `rotate(${box.rotate}deg)` : undefined, filter: adjustCssFilter(adjust, mono) };
-  const lookAmount = look ? look.amount / 100 : 0;
   const picture = src ? (
     <>
       <img src={src} alt={alt} draggable={false} className={mono ? "is-mono" : undefined} style={imageStyle} />
-      {lookSrc && lookAmount > 0 ? <img src={lookSrc} alt="" aria-hidden draggable={false} className={mono ? "is-mono cell__look" : "cell__look"} style={{ ...imageStyle, opacity: lookAmount }} /> : null}
+      {graded.src && graded.opacity > 0 ? <img src={graded.src} alt="" aria-hidden draggable={false} className={mono ? "is-mono cell__look" : "cell__look"} style={{ ...imageStyle, opacity: graded.opacity }} /> : null}
     </>
   ) : <span className="cell__ph" />;
   return (

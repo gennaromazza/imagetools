@@ -1,5 +1,6 @@
-import type { AlbumColorLook } from "@photo-tools/shared-types";
+import type { AlbumColorLook, PhotoColorTone } from "@photo-tools/shared-types";
 import { applyLookToPixels, decodeLook } from "../model/colorLook";
+import { GRADE_SIZE, gradeTable, isNeutralTone } from "../model/colorTone";
 
 /**
  * Il look (LUT 3D) applicato a un'immagine nel browser: si disegna su una tela, si passano i pixel nella LUT e si rilegge.
@@ -16,7 +17,16 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-async function lookCanvas(src: string, look: AlbumColorLook, amount: number): Promise<HTMLCanvasElement> {
+/** La tabella da applicare: il look da solo (con l'intensità) o, se ci sono correzioni tonali, look e correzioni fusi in una LUT. */
+export interface GradeTable { lut: Float32Array; size: number; amount: number }
+
+export function gradeFor(look: AlbumColorLook | undefined, amount: number, tone: PhotoColorTone | undefined): GradeTable | null {
+  if (isNeutralTone(tone)) return look && amount > 0 ? { lut: decodeLook(look), size: look.size, amount } : null;
+  const lut = gradeTable(look ? { lut: decodeLook(look), size: look.size } : undefined, amount, tone);
+  return lut ? { lut, size: GRADE_SIZE, amount: 100 } : null;
+}
+
+async function gradedCanvas(src: string, grade: GradeTable): Promise<HTMLCanvasElement> {
   const image = await loadImage(src);
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
@@ -25,15 +35,15 @@ async function lookCanvas(src: string, look: AlbumColorLook, amount: number): Pr
   if (!context || !canvas.width || !canvas.height) throw new Error("Tela non disponibile.");
   context.drawImage(image, 0, 0);
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  applyLookToPixels(pixels.data, decodeLook(look), look.size, amount);
+  applyLookToPixels(pixels.data, grade.lut, grade.size, grade.amount);
   context.putImageData(pixels, 0, 0);
   return canvas;
 }
 
 /** Immagine con il look, come data URL JPEG (per l'esportazione: SVG e JPG autonomi). `null` se l'immagine non si legge. */
-export async function lookDataUrl(src: string, look: AlbumColorLook, amount: number, quality = 0.95): Promise<string | null> {
+export async function lookDataUrl(src: string, grade: GradeTable, quality = 0.95): Promise<string | null> {
   try {
-    const canvas = await lookCanvas(src, look, amount);
+    const canvas = await gradedCanvas(src, grade);
     const url = canvas.toDataURL("image/jpeg", quality);
     canvas.width = canvas.height = 0;
     return url;
@@ -43,9 +53,9 @@ export async function lookDataUrl(src: string, look: AlbumColorLook, amount: num
 }
 
 /** Immagine con il look, come URL a oggetto (per lo schermo). `null` se l'immagine non si legge. */
-export async function lookObjectUrl(src: string, look: AlbumColorLook, amount: number): Promise<string | null> {
+export async function lookObjectUrl(src: string, grade: GradeTable): Promise<string | null> {
   try {
-    const canvas = await lookCanvas(src, look, amount);
+    const canvas = await gradedCanvas(src, grade);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
     canvas.width = canvas.height = 0;
     return blob ? URL.createObjectURL(blob) : null;

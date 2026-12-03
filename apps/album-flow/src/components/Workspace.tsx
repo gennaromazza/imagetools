@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AlbumAssetTag, AlbumProjectV2, AlbumSortKey, AlbumStage, AreaTemplate } from "@photo-tools/shared-types";
+import type { AlbumAssetTag, AlbumAssetV2, AlbumProjectV2, AlbumSortKey, AlbumStage, AreaTemplate } from "@photo-tools/shared-types";
 import { shapeOfTree } from "../engine/tree";
 import { describeDrop } from "../engine/drop";
 import { getDesktop, hasDesktop, hasOriginalBackup, openInEditor, refreshChangedFiles, restoreOriginalFile, revealInFolder, readSidecar, writeColorToFile, writeFlagsToXmp, writeRatingToXmp } from "../desktop/api";
 import { sampleAssets } from "../desktop/colorSample";
 import { colorTransform, saturationMatrix } from "../model/colorAdjust";
-import { matchSpread, matchToOthers, setColorAdjust, spreadAssetIds, withoutColorAdjust } from "../model/colorOps";
+import { areaAssetIds, copyColorCorrection, matchSpread, matchToOthers, setColorAdjust, spreadAssetIds, withoutColorAdjust } from "../model/colorOps";
+import { isNeutralTone, setColorTone } from "../model/colorTone";
 import type { ColorEditorActions } from "./ColorEditor";
 import { candidatesFromFiles, chooseFolderAndScan, fileKey, scanDroppedPaths } from "../desktop/importer";
 import { setAlbumGap, alignFitAreas, refreshAssetShapes, applyCandidate, applyCandidateByNumber, applyFavoriteLayout, applyStyleToAlbum, applyStyleToSpread, mirrorArea, removeFavoriteLayout, resetDividerRatio, sanitizeStyle, saveFavoriteLayout, setAreaStyle, setDividerRatio, setLinked, shuffleArea, shuffleSpread } from "../model/areas";
@@ -35,6 +36,7 @@ import { Icon } from "./icons";
 import { ImportDialog, type ImportDecision, type ImportSource } from "./ImportDialog";
 import { LibraryDock } from "./LibraryDock";
 import { PhotoViewer } from "./PhotoViewer";
+import { ColorDialog } from "./ColorDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import type { Draft } from "./SpreadView";
 import type { FileStatus } from "../model/fileLink";
@@ -143,6 +145,8 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [activeArea, setActiveArea] = useState(0);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  /** Foto aperta nella finestra «Colore» (null = chiusa). */
+  const [colorAssetId, setColorAssetId] = useState<string | null>(null);
   // Selezione multipla dello spread (Maiusc+clic): vale per «Modifica nell'editor»; un clic normale la azzera.
   const [pickedItemIds, setPickedItemIds] = useState<string[]>([]);
   const pickedRef = useRef(pickedItemIds);
@@ -224,6 +228,8 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   const count = project.spreads.length;
   const index = Math.min(spreadIndex, Math.max(count - 1, 0));
   const spread = project.spreads[index];
+  // Un altro spread: la finestra «Colore» si chiude (lavora sempre sulle foto dello spread aperto).
+  useEffect(() => { setColorAssetId(null); }, [spread?.id]);
   const areaIndex = spread ? Math.min(activeArea, spread.areas.length - 1) : 0;
   // Momenti e foto simili: l'analisi dipende solo dalla libreria; i comandi la leggono dalla ref (gestori stabili).
   const { analysis, progress: similarityProgress } = useSimilarity(project);
@@ -535,14 +541,17 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   /** Ritocco colore: cursori, abbinamento ai colori dello spread, scrittura sul file originale (dopo la conferma nel pannello) e ripristino. */
   const colorActions = useMemo<ColorEditorActions>(() => ({
     adjust: (assetId, adjust) => commit((p) => setColorAdjust(p, [assetId], adjust), `adj:${assetId}`),
+    tone: (assetId, tone) => commit((p) => setColorTone(p, [assetId], tone), `tone:${assetId}`),
     look: (assetId, look, amount) => commit((p) => setColorLook(p, [assetId], look, amount), `look:${assetId}`),
-    lookToSpread: (assetId, look, amount) => {
-      const ids = spreadAssetIds(historyRef.current.present, spreadId);
-      if (!ids.includes(assetId)) return "Questa foto non è nello spread.";
-      const before = historyRef.current.present;
-      commit((p) => setColorLook(p, ids, look, amount));
-      if (historyRef.current.present === before) return "Tutte le foto dello spread hanno già questo look.";
-      return look ? `«${look.name}» applicato alle ${ids.length} foto dello spread.` : `Look tolto dalle ${ids.length} foto dello spread.`;
+    copyTo: (assetId, scope, everything) => {
+      const now = historyRef.current.present;
+      const ids = (scope.kind === "spread" ? spreadAssetIds(now, spreadId) : areaAssetIds(now, spreadId, scope.index)).filter((id) => id !== assetId);
+      const where = scope.kind === "spread" ? "dello spread" : scope.index === 0 ? "della pagina sinistra" : "della pagina destra";
+      if (ids.length === 0) return `Non ci sono altre foto ${where}.`;
+      commit((p) => copyColorCorrection(p, assetId, ids, everything));
+      if (historyRef.current.present === now) return `Le foto ${where} hanno già questo colore.`;
+      const what = everything ? "Look e regolazioni copiati" : "Look copiato";
+      return `${what} su ${ids.length === 1 ? "1 foto" : `${ids.length} foto`} ${where}. Annulla (Ctrl/⌘+Z) se non ti convince.`;
     },
     match: async (assetId, scope) => {
       const now = historyRef.current.present;
@@ -558,6 +567,7 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
       const asset = historyRef.current.present.assets.find((candidate) => candidate.id === assetId);
       if (!asset?.absolutePath) return { ok: false, message: "Questa foto non ha un file sul disco." };
       if (asset.colorLook) return { ok: false, message: "Con un look attivo la correzione resta nell'album: per ora sul file si scrivono solo i cursori." };
+      if (!isNeutralTone(asset.colorTone)) return { ok: false, message: "Luci, Ombre, Color grading e Mixer restano nell'album: per ora sul file si scrivono solo i cursori lineari." };
       if (!asset.colorAdjust) return { ok: false, message: "Non c'è nessuna correzione da scrivere." };
       const t = colorTransform(asset.colorAdjust);
       const result = await writeColorToFile(asset.absolutePath, { matrix: saturationMatrix(t.saturation).flat(), slope: t.slope, intercept: t.intercept });
@@ -811,6 +821,14 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
     finishLineTool: () => setLineTool(false),
     viewItem,
     color: colorActions,
+    openColor: () => {
+      if (!spread) return;
+      const ids = spreadAssetIds(project, spread.id);
+      const selected = selectedItemId ? spread.areas.flatMap((area) => area.items).find((item) => item.id === selectedItemId)?.assetId : undefined;
+      const target = selected ?? ids[0];
+      if (target) setColorAssetId(target);
+      else notify("Lo spread è vuoto: metti una foto per regolarne il colore.");
+    },
     revealItem: (itemId) => { const found = findItem(project, itemId); if (found) void reveal(found.item.assetId); },
     copyItemName: (itemId) => { const found = findItem(project, itemId); if (found) void copyName([found.item.assetId]); },
     setCover: (itemId) => { const found = findItem(project, itemId); if (!found) return; commit((p) => setCoverAsset(p, found.item.assetId)); notify("Copertina del progetto impostata: la vedi nella Home.", true); },
@@ -973,12 +991,12 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
       // Ctrl/⌘+S vale anche mentre si scrive (per esempio il nome dell'album): prima si conferma il campo, poi si salva.
       if (mod && !event.altKey && key === "s") {
         event.preventDefault();
-        if (dialog || presenting || viewer || importSource || !saveToFileRef.current) return;
+        if (dialog || colorAssetId || presenting || viewer || importSource || !saveToFileRef.current) return;
         if (isTyping(event.target)) (event.target as HTMLElement).blur();
         window.setTimeout(() => saveToFileRef.current?.(), 60);
         return;
       }
-      if (isTyping(event.target) || dialog || presenting || viewer || importSource) return;
+      if (isTyping(event.target) || dialog || colorAssetId || presenting || viewer || importSource) return;
       const state = keys.current;
       if (mod && key === "z") { event.preventDefault(); if (event.shiftKey) doRedo(); else doUndo(); return; }
       if (mod && key === "y") { event.preventDefault(); doRedo(); return; }
@@ -1068,7 +1086,7 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [actions, commit, dialog, doRedo, doUndo, goTo, importSource, notify, openViewer, placeAssets, presenting, tagMany, templates, toggleDock, viewItem, viewer]);
+  }, [actions, colorAssetId, commit, dialog, doRedo, doUndo, goTo, importSource, notify, openViewer, placeAssets, presenting, tagMany, templates, toggleDock, viewItem, viewer]);
 
   // ------------------------------------------------------------------ dock ridimensionabile
   const startDockResize = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -1417,6 +1435,19 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
         <ChapterManager project={project} onClose={() => setDialog(null)} onCreate={manage.create} onRename={manage.rename} onRecolor={manage.recolor} onMove={manage.move} onRemove={manage.remove} onApplyPreset={manage.preset} onError={notify} />
       ) : null}
       {importSource ? <ImportDialog project={project} source={importSource} defaultChapterId={libTab !== "all" && libTab !== "none" ? libTab : null} onClose={() => setImportSource(null)} onConfirm={confirmImport} /> : null}
+      {colorAssetId && spread ? (
+        <ColorDialog
+          assets={spreadAssetIds(project, spread.id).map((id) => project.assets.find((asset) => asset.id === id)).filter((asset): asset is AlbumAssetV2 => Boolean(asset))}
+          assetId={colorAssetId}
+          pages={spread.areas.length}
+          canWriteFile={(asset) => desktop && Boolean(asset.absolutePath) && /\.jpe?g$/i.test(asset.absolutePath ?? "")}
+          actions={colorActions}
+          onAssetChange={setColorAssetId}
+          onClose={() => setColorAssetId(null)}
+          onUndo={doUndo}
+          onRedo={doRedo}
+        />
+      ) : null}
       {viewer ? (
         <PhotoViewer
           project={project}

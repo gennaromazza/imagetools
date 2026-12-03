@@ -228,7 +228,38 @@ export interface PhotoColorLook {
   amount: number;
 }
 
+/** I tre intervalli tonali del Color grading. */
+export type PhotoToneRange = "shadows" | "midtones" | "highlights";
+/** Gli otto colori del Mixer colori (come in Lightroom). */
+export type PhotoColorBand = "red" | "orange" | "yellow" | "green" | "aqua" | "blue" | "purple" | "magenta";
+
+/** Color grading di un intervallo tonale: tonalità 0-360 gradi, saturazione 0-100 (0 = nessun effetto). */
+export interface PhotoGrade {
+  hue: number;
+  saturation: number;
+}
+
+/** Mixer di un colore: tonalità, saturazione e luminanza da -100 a 100 (campo assente = zero). */
+export interface PhotoBandMix {
+  hue?: number;
+  saturation?: number;
+  luminance?: number;
+}
+
+/**
+ * Correzioni tonali e di colore non lineari, stile Lightroom: luci e ombre (-100..100), color grading per intervallo tonale e mixer per colore.
+ * Si applicano dopo il look e prima dei cursori lineari (`PhotoColorAdjust`). Campo assente = nessun effetto.
+ */
+export interface PhotoColorTone {
+  highlights?: number;
+  shadows?: number;
+  grading?: Partial<Record<PhotoToneRange, PhotoGrade>>;
+  mixer?: Partial<Record<PhotoColorBand, PhotoBandMix>>;
+}
+
 export interface AlbumAssetV2 extends ImageAsset {
+  /** Luci, ombre, color grading e mixer colori (a schermo e nell'esportazione); assente = nessuna correzione di questo tipo. */
+  colorTone?: PhotoColorTone;
   /** Correzione colore (luminosità, contrasto, saturazione, temperatura, tinta) applicata a schermo e nell'esportazione; assente = foto com'è. */
   colorAdjust?: PhotoColorAdjust;
   /** Look da LUT 3D applicato alla foto (a schermo e nell'esportazione), prima dei cursori; assente = nessun look. */

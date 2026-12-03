@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "4290", "--bind", "127.0.0.1", "--directory", "tools/album-ai/lavori"],
       "port": 4290
+    },
+    {
+      "name": "album-flow-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--workspace", "@photo-tools/album-flow", "run", "dev", "--", "--host", "127.0.0.1", "--port", "4265", "--strictPort"],
+      "port": 4265
     }
   ]
 }
