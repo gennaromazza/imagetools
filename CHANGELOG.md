@@ -30,6 +30,13 @@
   release-filex-suite.bat, sezione "4. Richiesta nuova versione".
 -->
 
+## 2026-12-10 - Archivio Flow 0.1.47
+
+- Lavori sempre nell'elenco: le cartelle dei lavori create ad app chiusa, o rimaste da un'importazione interrotta, ricompaiono all'avvio e si ritrovano in «Lavoro esistente».
+- «Interrompi» non lascia più cartelle vuote senza lavoro: se nessuna foto è stata copiata le cartelle create si tolgono, altrimenti il lavoro resta nell'elenco e l'importazione si riprende da dove si era fermata; una cartella vuota rimasta si può riusare per lo stesso lavoro.
+- Controllo della scheda visibile: prima della copia lo schermo mostra quanti file sono già stati controllati invece di sembrare bloccato, e «Interrompi» lo ferma subito.
+- Riepilogo della scelta diviso per giorno (es. «2302 foto scelte di 2 giorni: 9 dic (1781), 10 dic (521)»), così si vede prima di copiare se sono entrate foto di altre date.
+
 
 
 ## 2026-12-03 - Album Flow 0.2.63

@@ -85,6 +85,20 @@ test("riepilogo della scelta in linguaggio semplice", () => {
   assert.equal(selectionSummary({ explicitCount: null, filtered: true, matchedCount: null }), "Solo i file dell'intervallo scelto");
 });
 
+test("riepilogo della scelta: i giorni delle foto si vedono, così una scelta più ampia del previsto salta all'occhio", () => {
+  // Caso reale: «Solo oggi» atteso (521), partite invece tutte le 2302 foto di due giorni.
+  assert.equal(
+    selectionSummary({ explicitCount: 2302, filtered: false, matchedCount: null, dayCounts: [["2026-12-10", 521], ["2026-12-09", 1781]] }),
+    "2302 foto scelte di 2 giorni: 9 dic (1781), 10 dic (521)",
+  );
+  assert.equal(selectionSummary({ explicitCount: 521, filtered: false, matchedCount: null, dayCounts: [["2026-12-10", 521]] }), "521 foto scelte del 10 dic");
+  assert.equal(
+    selectionSummary({ explicitCount: 40, filtered: false, matchedCount: null, dayCounts: [["2026-12-01", 10], ["2026-12-03", 10], ["2026-12-05", 10], ["2026-12-10", 10]] }),
+    "40 foto scelte di 4 giorni: dal 1 dic al 10 dic",
+  );
+  assert.equal(selectionSummary({ explicitCount: 1, filtered: false, matchedCount: null, dayCounts: [] }), "1 foto scelta");
+});
+
 test("lavoro esistente: i più recenti prima, ricerca per parole e senza accenti", () => {
   assert.deepEqual(pickJobs(jobs, "", "").items.map(item => item.id), ["b", "c", "a", "d"]);
   assert.deepEqual(pickJobs(jobs, "rossi", "").items.map(item => item.id), ["a"]);

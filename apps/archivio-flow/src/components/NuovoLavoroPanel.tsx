@@ -41,7 +41,7 @@ import {
 import { DesktopPreviewImage } from "./DesktopPreviewImage";
 import { FilterRangePickerModal } from "./FilterRangePickerModal";
 import { DateFilterPicker } from "./DateFilterPicker";
-import { buildPreviewSourceKey, isPreviewableMedia } from "../previewPolicy";
+import { buildPreviewSourceKey, isPreviewableMedia, localIsoDate } from "../previewPolicy";
 import { findSimilarFolderNames } from "../folderSuggestions";
 
 interface Props {
@@ -504,6 +504,12 @@ export function NuovoLavoroPanel({ onImportDone, activeView = "nuovo", isVisible
   useEffect(() => {
     void refreshExistingJobs();
   }, [refreshExistingJobs]);
+
+  // Ogni volta che si sceglie «a quale lavoro», l'elenco si rilegge: i lavori riconosciuti
+  // dall'archivio dopo l'apertura del pannello (o nati da un'importazione interrotta) compaiono subito.
+  useEffect(() => {
+    if (screen === "pick") void refreshExistingJobs();
+  }, [screen, refreshExistingJobs]);
 
   useEffect(() => {
     if (!archiveRoot.trim()) { setArchiveFolders([]); return; }
@@ -1415,10 +1421,23 @@ export function NuovoLavoroPanel({ onImportDone, activeView = "nuovo", isVisible
     target.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  // Foto scelte per giorno: nel riepilogo di ogni passo si vede subito se sono partiti più giorni del previsto.
+  const selectionDayCounts = useMemo(() => {
+    if (!explicitFiles) return [];
+    const chosen = new Set(explicitFiles);
+    const counts = new Map<string, number>();
+    for (const file of initialSelection?.suggestedFiles ?? []) {
+      if (!chosen.has(file.filePath)) continue;
+      const day = localIsoDate(file.mtimeMs);
+      counts.set(day, (counts.get(day) ?? 0) + 1);
+    }
+    return [...counts];
+  }, [explicitFiles, initialSelection?.suggestedFiles]);
   const selectionText = selectionSummary({
     explicitCount: explicitFiles ? explicitFiles.length : null,
     filtered: hasActiveImportFilter,
     matchedCount: initialPlannedFiles > 0 ? initialPlannedFiles : null,
+    dayCounts: selectionDayCounts,
   });
 
   const importProgressRef = useRef(importProgress);

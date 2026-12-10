@@ -248,6 +248,8 @@ export interface ImportProgressState {
   jpgDone: number;
   currentFileName: string | null;
   error: string | null;
+  /** File della scheda già controllati mentre l'importazione si prepara (prima della copia). */
+  cardCheckedFiles?: number;
 }
 
 export interface LowQualityProgressState {
@@ -713,12 +715,17 @@ async function readVolumeIdentity(sdPath: string): Promise<VolumeIdentity> {
   }
 }
 
-export async function captureCardSnapshot(sdPath: string): Promise<CardSnapshot> {
+export async function captureCardSnapshot(
+  sdPath: string,
+  options: { onFileChecked?: (checkedFiles: number) => void; isCancelled?: () => boolean } = {},
+): Promise<CardSnapshot> {
   const sdNorm = resolveAndValidate(sdPath);
   const identity = await readVolumeIdentity(sdNorm);
   const fingerprints: FileFingerprint[] = [];
   let totalBytes = 0;
   for await (const filePath of walkFiles(sdNorm)) {
+    // Su schede con migliaia di file questa lettura dura decine di secondi: «Interrompi» non deve aspettarla tutta.
+    if (options.isCancelled?.()) throw new Error("Importazione annullata");
     if (!isCopyableFile(filePath)) continue;
     const stat = await fs.promises.stat(filePath);
     const relativePath = path.relative(sdNorm, filePath).replace(/\\/g, "/");
@@ -726,6 +733,7 @@ export async function captureCardSnapshot(sdPath: string): Promise<CardSnapshot>
     fingerprint.fastFingerprint = await computeFastFingerprint(filePath);
     fingerprints.push(fingerprint);
     totalBytes += stat.size;
+    options.onFileChecked?.(fingerprints.length);
   }
   const contentFingerprint = computeCardFingerprint(fingerprints);
   const physicalSignal = `${identity.volumeSerial ?? "no-serial"}|${identity.filesystem ?? "unknown"}|${identity.capacityBytes}`;
@@ -1084,6 +1092,34 @@ function appendJob(job: Job): void {
   const jobs = loadJobs();
   jobs.unshift(job);
   saveJobs(jobs);
+}
+
+function findRegisteredJobByPath(jobs: Job[], folderPath: string): Job | null {
+  const target = path.resolve(folderPath).toLowerCase();
+  return jobs.find((job) => Boolean(job.percorsoCartella) && path.resolve(job.percorsoCartella).toLowerCase() === target) ?? null;
+}
+
+/** Crea `target` (con i genitori mancanti) e restituisce solo le cartelle che prima non esistevano. */
+function mkdirTrackingCreated(target: string): string[] {
+  const missing: string[] = [];
+  let current = path.resolve(target);
+  while (!fs.existsSync(current)) {
+    missing.unshift(current);
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  fs.mkdirSync(target, { recursive: true });
+  return missing;
+}
+
+/** Toglie, dalla più interna, solo le cartelle create e rimaste vuote: mai file, mai cartelle preesistenti. */
+async function removeEmptyCreatedDirectories(directories: string[]): Promise<void> {
+  const deepestFirst = [...new Set(directories.map((directory) => path.resolve(directory)))]
+    .sort((a, b) => b.length - a.length);
+  for (const directory of deepestFirst) {
+    await fs.promises.rmdir(directory).catch(() => undefined);
+  }
 }
 
 function incrementJobFiles(
@@ -2158,6 +2194,7 @@ export function configureArchiveWatcher(settings = loadSettings()): void {
   archiveReconcileInterval = null;
   const root = settings.archiveRoot.trim();
   if (!root || !fs.existsSync(root)) return;
+  if (process.env.ARCHIVIO_FLOW_DISABLE_ARCHIVE_WATCHER === "1") return;
   const normalizedRoot = path.resolve(root);
   scheduleOrphanRecovery(normalizedRoot);
   const archiveId = archiveIdForRoot(normalizedRoot);
@@ -2743,7 +2780,12 @@ function computeEstimatedRemainingSec(snapshot: ImportProgressState): number | n
 }
 
 function getImportPhaseLabel(snapshot: ImportProgressState): string {
-  if (snapshot.phase === "idle") return snapshot.active ? "Preparazione importazione" : "In attesa";
+  if (snapshot.phase === "idle") {
+    if (!snapshot.active) return "In attesa";
+    return snapshot.cardCheckedFiles
+      ? `Controllo la scheda: ${snapshot.cardCheckedFiles.toLocaleString("it-IT")} file controllati`
+      : "Preparazione importazione";
+  }
   if (snapshot.phase === "done") return "Completato";
   if (snapshot.phase === "error") return snapshot.error?.includes("annullata") ? "Import annullato" : "Errore import";
   if (snapshot.phase === "compressing") {
@@ -3683,12 +3725,26 @@ const runImportHandler = async (req: Request, res: Response) => {
   }
 
   if (!existingJob && fs.existsSync(jobRoot)) {
+    const registeredAtPath = findRegisteredJobByPath(registeredJobsSnapshot, jobRoot);
+    let reusableLeftover = false;
     let details = "";
     try {
       const stat = fs.statSync(jobRoot);
-      details = stat.isDirectory() ? "La cartella esiste nella destinazione configurata." : "Esiste già un file con questo nome nella destinazione configurata.";
+      // Le sole cartelle vuote lasciate da un tentativo interrotto si riusano: nessuna foto da proteggere.
+      reusableLeftover = stat.isDirectory() && !registeredAtPath && !directoryHasAnyFile(jobRoot);
+      details = registeredAtPath
+        ? `È già il lavoro «${registeredAtPath.nomeLavoro}»: sceglilo da «Lavoro esistente» per aggiungere le foto.`
+        : stat.isDirectory() ? "La cartella esiste nella destinazione configurata." : "Esiste già un file con questo nome nella destinazione configurata.";
     } catch { details = "Il percorso risulta occupato ma non è leggibile."; }
-    return void res.status(409).json({ error: `Cartella già esistente: ${jobRoot}. ${details} Controlla la destinazione e il lavoro esistente.` });
+    if (!reusableLeftover) {
+      return void res.status(409).json({ error: `Cartella già esistente: ${jobRoot}. ${details} Controlla la destinazione e il lavoro esistente.` });
+    }
+  }
+
+  // «Interrompi» premuto mentre si preparava la selezione: ci si ferma prima di creare qualsiasi cartella.
+  if (importCancelRequested) {
+    importCancelRequested = false;
+    return void res.status(499).json({ error: "Importazione annullata" });
   }
 
   // ── Create folder structure ──────────────────────────────────────────────────
@@ -3710,24 +3766,67 @@ const runImportHandler = async (req: Request, res: Response) => {
   const bassaQualitaDir = path.join(jobRoot, "BASSA_QUALITA");
   const exportDir = path.join(jobRoot, "EXPORT");
 
+  // Cartelle che nascono con questa importazione: se si ferma prima di copiare, si tolgono.
+  const createdDirectories: string[] = [];
   try {
-    fs.mkdirSync(fotoSdDir, { recursive: true });
-    fs.mkdirSync(autoreFotoDir, { recursive: true });
-    fs.mkdirSync(targetFotoDir, { recursive: true });
-    fs.mkdirSync(videoSdDir, { recursive: true });
-    fs.mkdirSync(autoreVideoDir, { recursive: true });
-    fs.mkdirSync(targetVideoDir, { recursive: true });
-    fs.mkdirSync(bassaQualitaDir, { recursive: true });
-    fs.mkdirSync(exportDir, { recursive: true });
+    for (const directory of [jobRoot, fotoSdDir, autoreFotoDir, targetFotoDir, videoSdDir, autoreVideoDir, targetVideoDir, bassaQualitaDir, exportDir]) {
+      createdDirectories.push(...mkdirTrackingCreated(directory));
+    }
   } catch (err) {
+    await removeEmptyCreatedDirectories(createdDirectories);
     return void res.status(500).json({ error: "Errore creazione cartelle: " + String(err) });
+  }
+
+  /**
+   * Un'importazione di un lavoro nuovo che si ferma (annullata o in errore) non deve lasciare
+   * una cartella che l'elenco dei lavori non conosce: senza foto copiate le cartelle create si
+   * tolgono; se qualcosa resta sul disco, il lavoro si registra così si ritrova e si riprende.
+   */
+  async function settleStoppedImport(copiedSoFar: number): Promise<void> {
+    if (copiedSoFar === 0) await removeEmptyCreatedDirectories(createdDirectories);
+    if (existingJob || !fs.existsSync(jobRoot)) return;
+    if (findRegisteredJobByPath(loadJobs(), jobRoot)) return;
+    appendJob({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      nomeLavoro: sanitizeName(nomeLavoro.trim()),
+      dataLavoro,
+      autore: sanitizeName(autore.trim()),
+      categoriaArchivio: settings.categoryMappings.find((item) => item.categoryKey === categoryKey)?.displayName,
+      contrattoLink: normalizeContractLink(contrattoLink),
+      percorsoCartella: jobRoot,
+      percorsoSelezione: targetFotoDir,
+      nomeCartella: folderName,
+      dataCreazione: new Date().toISOString(),
+      numeroFile: copiedSoFar,
+    });
+    invalidateJobsListCache();
   }
 
   let cardSnapshot: CardSnapshot;
   try {
-    cardSnapshot = await captureCardSnapshot(sdNorm);
+    let lastProgressAt = 0;
+    cardSnapshot = await captureCardSnapshot(sdNorm, {
+      isCancelled: () => importCancelRequested,
+      onFileChecked: (cardCheckedFiles) => {
+        const now = Date.now();
+        if (now - lastProgressAt < 200) return;
+        lastProgressAt = now;
+        updateImportProgress({ cardCheckedFiles });
+      },
+    });
   } catch (error) {
+    if (importCancelRequested) {
+      importCancelRequested = false;
+      await settleStoppedImport(0);
+      return void res.status(499).json({ error: "Importazione annullata" });
+    }
+    await settleStoppedImport(0);
     return void res.status(500).json({ error: `Impossibile identificare il contenuto della scheda: ${error instanceof Error ? error.message : String(error)}` });
+  }
+  if (importCancelRequested) {
+    importCancelRequested = false;
+    await settleStoppedImport(0);
+    return void res.status(499).json({ error: "Importazione annullata" });
   }
 
   // ── Create import session ───────────────────────────────────────────────────
@@ -4116,6 +4215,12 @@ const runImportHandler = async (req: Request, res: Response) => {
     await manifestFlushChain;
   } catch (err) {
     const cancelled = String(err).includes("annullata");
+    // Le copie già partite finiscono prima di registrare l'esito: il manifest ricorda le foto copiate
+    // e la ripresa sullo stesso lavoro le salta.
+    await Promise.allSettled([...inFlight]);
+    queueManifestFlush(true);
+    await manifestFlushChain;
+    await settleStoppedImport(copiedCount);
     studioFlowStore.updateSession(importSessionId, {
       status: cancelled ? "CANCELLED" : "FAILED",
       totalFiles: plannedFiles,
@@ -4176,6 +4281,8 @@ const runImportHandler = async (req: Request, res: Response) => {
         failedFiles: errors.length, totalBytes: totalPlannedBytes, importedBytes: importProgress.bytesCopied,
         errorCode: "USER_CANCELLED", errorMessage: "Importazione annullata durante la generazione JPG",
       });
+      // Le foto sono già tutte copiate: il lavoro nuovo deve restare nell'elenco.
+      await settleStoppedImport(copiedCount);
       updateImportProgress({
         active: false,
         phase: "error",
@@ -4230,7 +4337,10 @@ const runImportHandler = async (req: Request, res: Response) => {
       dataCreazione: new Date().toISOString(),
       numeroFile: copiedCount,
     };
-    appendJob(job);
+    // La riconciliazione dell'archivio può aver già registrato la cartella appena creata
+    // (es. all'avvio, mentre l'importazione era in corso): il lavoro importato la sostituisce.
+    const resolvedJobRoot = path.resolve(jobRoot).toLowerCase();
+    saveJobs([job, ...loadJobs().filter((item) => !item.percorsoCartella || path.resolve(item.percorsoCartella).toLowerCase() !== resolvedJobRoot)]);
   }
 
   invalidateCachedJobFileCount(jobRoot);
@@ -4350,19 +4460,22 @@ async function buildJobsList(): Promise<Job[]> {
 }
 
 let archiveBackgroundReconcilePromise: Promise<void> | null = null;
+/** Radici archivio di cui, in questo processo, sono già state riconosciute le cartelle dei lavori. */
+const archiveJobsReconciledThisSession = new Set<string>();
 function ensureInitialArchiveIndex(settings = loadSettings()): void {
   const rawRoot = settings.archiveRoot.trim();
   if (!rawRoot || !fs.existsSync(rawRoot) || archiveBackgroundReconcilePromise) return;
   const resolvedRoot = path.resolve(rawRoot);
   const archiveId = archiveIdForRoot(resolvedRoot);
   const persisted = studioFlowStore.getArchiveStatus(archiveId);
+  if (persisted.lastFullScanAt && archiveJobsReconciledThisSession.has(archiveId)) return;
+  archiveJobsReconciledThisSession.add(archiveId);
 
-  // Un indice completato è persistente: all'avvio lo riutilizziamo senza
-  // attraversare nuovamente l'intero archivio.
-  if (persisted.lastFullScanAt) return;
-
+  // Un indice completato è persistente: all'avvio non si riattraversa l'intero archivio,
+  // ma si rileggono comunque le sole cartelle dei lavori (pochi livelli). Così entrano
+  // nell'elenco anche i lavori nati ad applicazione chiusa o sfuggiti al watcher.
   archiveBackgroundReconcilePromise = (async () => {
-    await rebuildArchiveIndex(settings);
+    if (!persisted.lastFullScanAt) await rebuildArchiveIndex(settings);
     await reconcileDiscoveredArchiveJobs(settings);
     invalidateJobsListCache();
   })().catch((error) => {

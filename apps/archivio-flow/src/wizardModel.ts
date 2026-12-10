@@ -72,9 +72,28 @@ export function canJumpToStep(current: WizardStep, target: WizardStep): boolean 
   return target < current;
 }
 
-export function selectionSummary(options: { explicitCount: number | null; filtered: boolean; matchedCount: number | null }): string {
+const SHORT_MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+
+function shortItalianDay(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  return match ? `${Number(match[3])} ${SHORT_MONTHS[Number(match[2]) - 1]}` : isoDate;
+}
+
+/** «di 2 giorni: 9 dic (1781), 10 dic (521)»: i giorni delle foto scelte, per accorgersi di una scelta più ampia del previsto. */
+function describeSelectionDays(dayCounts: ReadonlyArray<readonly [string, number]>): string {
+  const days = [...dayCounts].filter(([, count]) => count > 0).sort(([a], [b]) => a.localeCompare(b));
+  if (days.length === 0) return "";
+  if (days.length === 1) return ` del ${shortItalianDay(days[0]![0])}`;
+  if (days.length <= 3) return ` di ${days.length} giorni: ${days.map(([day, count]) => `${shortItalianDay(day)} (${count.toLocaleString("it-IT")})`).join(", ")}`;
+  return ` di ${days.length} giorni: dal ${shortItalianDay(days[0]![0])} al ${shortItalianDay(days.at(-1)![0])}`;
+}
+
+export function selectionSummary(options: { explicitCount: number | null; filtered: boolean; matchedCount: number | null; dayCounts?: ReadonlyArray<readonly [string, number]> }): string {
   const { explicitCount, filtered, matchedCount } = options;
-  if (explicitCount !== null) return explicitCount === 1 ? "1 foto scelta" : `${explicitCount.toLocaleString("it-IT")} foto scelte`;
+  if (explicitCount !== null) {
+    const base = explicitCount === 1 ? "1 foto scelta" : `${explicitCount.toLocaleString("it-IT")} foto scelte`;
+    return `${base}${describeSelectionDays(options.dayCounts ?? [])}`;
+  }
   if (matchedCount !== null) {
     const label = matchedCount === 1 ? "1 file" : `${matchedCount.toLocaleString("it-IT")} file`;
     return filtered ? `${label} nell'intervallo scelto` : `${label}: tutta la scheda`;
