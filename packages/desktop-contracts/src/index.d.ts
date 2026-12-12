@@ -356,6 +356,8 @@ export interface DesktopThumbnailRequestOptions {
     profile?: DesktopThumbnailProfile;
     skipDiskCacheRead?: boolean;
     allowDirectEmbeddedJpeg?: boolean;
+    /** Copia locale a 2400 px per le foto pesanti, da cui ricavare le taglie minori: serve a chi chiede più taglie della stessa foto (Album Flow su disco di rete). Costa circa il triplo per la prima miniatura, quindi va chiesta esplicitamente. */
+    usePreviewMaster?: boolean;
 }
 export interface DesktopThumbnailBatchRequest {
     id: string;
@@ -376,6 +378,8 @@ export interface DesktopImageDimensions {
 export interface DesktopPreviewOptions {
     maxDimension?: number;
     sourceFileKey?: string;
+    /** Vedi DesktopThumbnailRequestOptions.usePreviewMaster. */
+    usePreviewMaster?: boolean;
 }
 export interface DesktopEditorCandidate {
     path: string;

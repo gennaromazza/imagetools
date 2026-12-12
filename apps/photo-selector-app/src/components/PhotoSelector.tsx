@@ -117,6 +117,7 @@ import {
   resolveClassificationTargetIds,
   resolveLassoSelection,
   resolveRangeSelection,
+  resolveShiftArrowSelection,
   resolveRotationTargetIds,
   shouldSelectAllVisible,
   togglePhotoSelection,
@@ -2103,6 +2104,8 @@ export function PhotoSelector({
     [visiblePhotoIds],
   );
   const visiblePhotoIdSet = useMemo(() => new Set(visiblePhotoIds), [visiblePhotoIds]);
+  // Una foto col focus ma nascosta dai filtri non diventa il bersaglio di P, stelle e colori: si userebbe una foto che non si vede.
+  const visibleFocusedPhotoId = focusedPhotoId && visiblePhotoIdSet.has(focusedPhotoId) ? focusedPhotoId : null;
   const comparePhotos = useMemo(
     () => selectedIds
       .filter((photoId) => visiblePhotoIdSet.has(photoId))
@@ -2645,6 +2648,8 @@ export function PhotoSelector({
 
     pendingPreviewRestoreIdRef.current = null;
     setFocusedPhotoId(restoreId);
+    // Maiusc+clic dopo l'anteprima parte dall'ultima foto vista, non da quella cliccata prima di aprirla.
+    lastClickedIdRef.current = restoreId;
     scrollPhotoIntoView(restoreId, "auto");
 
     let rafA = 0;
@@ -2730,6 +2735,7 @@ export function PhotoSelector({
 
       if (!nextId || nextId === currentId) return;
       setFocusedPhotoId(nextId);
+      lastClickedIdRef.current = nextId;
       scrollPhotoIntoView(nextId);
       requestAnimationFrame(() => {
         const grid = gridRef.current;
@@ -2821,11 +2827,8 @@ export function PhotoSelector({
       if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         const shortcutLabel = customLabelByShortcut.get(event.key.toUpperCase() as CustomLabelShortcut);
         if (shortcutLabel) {
-          const targetIds = selectedIds.length > 0
-            ? selectedIds
-            : focusedPhotoId
-              ? [focusedPhotoId]
-              : [];
+          // Stessa regola di P, stelle e colori: la selezione se il focus è su una sua foto, altrimenti la foto col focus.
+          const targetIds = resolveClassificationTargetIds(selectedIdsRef.current, visibleFocusedPhotoId);
           if (targetIds.length > 0) {
             event.preventDefault();
             toggleCustomLabelForIds(targetIds, shortcutLabel);
@@ -2911,6 +2914,17 @@ export function PhotoSelector({
         if (!nextId) {
           return;
         }
+        if (event.shiftKey && !event.ctrlKey && !event.metaKey) {
+          // Maiusc+freccia estende dall'ancora come Maiusc+clic; l'ancora resta ferma.
+          const range = resolveShiftArrowSelection(visiblePhotoIds, lastClickedIdRef.current, focusedPhotoId, nextIndex);
+          if (range) {
+            lastClickedIdRef.current = range.anchorId;
+            commitSelection(range.selection);
+          }
+        } else {
+          // La foto raggiunta con le frecce diventa il punto di partenza del prossimo Maiusc+clic.
+          lastClickedIdRef.current = nextId;
+        }
         setFocusedPhotoId(nextId);
         scrollPhotoIntoView(nextId);
         requestAnimationFrame(() => {
@@ -2925,6 +2939,7 @@ export function PhotoSelector({
     },
     [
       advanceFocusToNext,
+      commitSelection,
       contextMenuState,
       focusedPhotoId,
       hasActiveFilters,
@@ -2940,6 +2955,7 @@ export function PhotoSelector({
       scrollPhotoIntoView,
       selectedIds,
       toggleCustomLabelForIds,
+      visibleFocusedPhotoId,
       visiblePhotoIds,
       visiblePhotoIndexById,
       customLabelByShortcut,
@@ -3437,11 +3453,11 @@ export function PhotoSelector({
     applyPhotoChanges(id, changes, "grid");
   });
 
-  // Bersaglio esplicito: con più foto selezionate l'azione vale per tutta la selezione,
-  // con una sola (o nessuna) vale per la foto attiva.
+  // Bersaglio esplicito: con più foto selezionate e il focus su una di loro l'azione vale per tutta
+  // la selezione; con il focus fuori dalla selezione (o una sola foto selezionata) vale per la foto attiva.
   classifyFromKeyboardRef.current = (changes) => {
     if (!onPhotosChange) return;
-    const targetIds = resolveClassificationTargetIds(selectedIdsRef.current, focusedPhotoId);
+    const targetIds = resolveClassificationTargetIds(selectedIdsRef.current, visibleFocusedPhotoId);
     if (targetIds.length === 0) {
       pushTimelineEntry("Nessuna foto attiva: seleziona o clicca una foto prima di classificare");
       return;
@@ -3460,7 +3476,7 @@ export function PhotoSelector({
     previewOpen: previewAssetId !== null,
     getCurrentRating: () => {
       const targetId = previewAssetId
-        ?? resolveClassificationTargetIds(selectedIdsRef.current, focusedPhotoId)[0];
+        ?? resolveClassificationTargetIds(selectedIdsRef.current, visibleFocusedPhotoId)[0];
       return targetId ? photos.find((photo) => photo.id === targetId)?.rating : undefined;
     },
     openPreview: () => {
@@ -3784,6 +3800,7 @@ export function PhotoSelector({
       return;
     }
     setFocusedPhotoId(focusId);
+    lastClickedIdRef.current = focusId;
     scrollPhotoIntoView(focusId, "auto");
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {

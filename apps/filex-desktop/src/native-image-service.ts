@@ -1646,7 +1646,8 @@ function readSourceForMaster(
   }
   const task = (async () => {
     const fileBuffer = await readFile(absolutePath);
-    if (!shouldBuildPreviewMaster(fileBuffer.byteLength, maxDimension, sourceFileKey)) {
+    // Si arriva qui solo se la master è stata chiesta (vedi renderNativePreviewFromPath).
+    if (!shouldBuildPreviewMaster(fileBuffer.byteLength, maxDimension, sourceFileKey, true)) {
       return { fileBuffer, master: null };
     }
     const master = await resizeToJpeg(sharpMod, fileBuffer, PREVIEW_MASTER_DIMENSION).catch(() => null);
@@ -1665,6 +1666,7 @@ async function renderNativePreviewFromPath(
   absolutePath: string,
   maxDimension: number,
   sourceFileKey?: string,
+  usePreviewMaster = false,
 ): Promise<DesktopRenderedImage | null> {
   if (maxDimension <= 0) {
     return null;
@@ -1675,8 +1677,9 @@ async function renderNativePreviewFromPath(
   const sharpMod = await getSharp();
   if (sharpMod) {
     try {
-      // Una foto pesante si legge per intero una volta sola (anche dalla rete): le taglie minori escono dalla master locale.
-      const useMaster = canDeriveFromPreviewMaster(maxDimension, sourceFileKey);
+      // Su richiesta (Album Flow) una foto pesante si legge per intero una volta sola, anche dalla rete: le taglie
+      // minori escono dalla master locale. Senza richiesta si ridimensiona direttamente, come prima: è 3 volte più veloce.
+      const useMaster = canDeriveFromPreviewMaster(maxDimension, sourceFileKey, usePreviewMaster);
       if (useMaster) {
         const master = await readPreviewMaster(absolutePath, sourceFileKey!);
         const derived = master ? await resizeToJpeg(sharpMod, master.bytes, maxDimension).catch(() => null) : null;
@@ -1782,8 +1785,9 @@ export async function getDesktopPreview(
   absolutePath: string,
   maxDimension = 0,
   sourceFileKey?: string,
+  usePreviewMaster = false,
 ): Promise<DesktopRenderedImage | null> {
-  const result = await getDesktopPreviewInternal(absolutePath, maxDimension, sourceFileKey);
+  const result = await getDesktopPreviewInternal(absolutePath, maxDimension, sourceFileKey, undefined, usePreviewMaster);
   return result?.rendered ?? null;
 }
 
@@ -1792,6 +1796,7 @@ async function getDesktopPreviewInternal(
   maxDimension = 0,
   sourceFileKey?: string,
   stage?: DesktopQuickPreviewRequest["stage"],
+  usePreviewMaster = false,
 ): Promise<DesktopPreviewRenderResult | null> {
   const cacheKey = getRenderedPreviewCacheKey(absolutePath, maxDimension, sourceFileKey);
   const rawPath = isRawPath(absolutePath);
@@ -1847,7 +1852,7 @@ async function getDesktopPreviewInternal(
     }
 
     if (!rawPath) {
-      const nativePreview = await runDecodeTask(false, () => renderNativePreviewFromPath(absolutePath, maxDimension, sourceFileKey));
+      const nativePreview = await runDecodeTask(false, () => renderNativePreviewFromPath(absolutePath, maxDimension, sourceFileKey, usePreviewMaster));
       if (nativePreview) {
         const rendered = cacheRenderedPreview(cacheKey, nativePreview);
         void storePreviewInDiskCache(absolutePath, sourceFileKey, maxDimension, rendered);
@@ -2455,7 +2460,7 @@ async function computeDesktopThumbnail(
     }
 
     if (!exifFastPathSucceeded) {
-      const nativeRendered = await runDecodeTask(false, () => renderNativePreviewFromPath(absolutePath, maxDimension, sourceFileKey));
+      const nativeRendered = await runDecodeTask(false, () => renderNativePreviewFromPath(absolutePath, maxDimension, sourceFileKey, options?.usePreviewMaster === true));
       if (nativeRendered) {
         const rendered = cacheThumbnailInMemory(dedupeKey, nativeRendered);
         void storeThumbnailInDiskCache(absolutePath, sourceFileKey, maxDimension, quality, rendered);

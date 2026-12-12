@@ -108,6 +108,9 @@ function remember(key: string, size: number, url: string) {
   }
 }
 
+/** Album Flow chiede più taglie della stessa foto, spesso da un disco di rete: la copia locale a 2400 px evita di rileggere l'originale. */
+const PREVIEW_MASTER = { usePreviewMaster: true } as const;
+
 function toUrl(image: DesktopRenderedImage): string {
   return URL.createObjectURL(new Blob([new Uint8Array(image.bytes)], { type: image.mimeType }));
 }
@@ -126,14 +129,14 @@ async function runBatch(api: FileXDesktopApi, batch: Job[]) {
     const large = batch.filter((job) => job.size >= 1400);
     if (small.length && api.getThumbnails) {
       try {
-        const results = await api.getThumbnails(small.map((job) => ({ id: job.key, absolutePath: job.path, maxDimension: job.size, quality: 80, sourceFileKey: sourceKeyFor(job.path) })));
+        const results = await api.getThumbnails(small.map((job) => ({ id: job.key, absolutePath: job.path, maxDimension: job.size, quality: 80, sourceFileKey: sourceKeyFor(job.path), options: PREVIEW_MASTER })));
         const byId = new Map(results.map((result) => [result.id, result.image]));
         for (const job of small) { const image = byId.get(job.key); finish(job, image ? toUrl(image) : null); }
       } catch { small.forEach((job) => finish(job, null)); }
     } else small.forEach((job) => finish(job, null));
     for (const job of large) {
       try {
-        const image = await api.getPreview(job.path, { maxDimension: job.size, sourceFileKey: sourceKeyFor(job.path) });
+        const image = await api.getPreview(job.path, { maxDimension: job.size, sourceFileKey: sourceKeyFor(job.path), ...PREVIEW_MASTER });
         finish(job, image ? toUrl(image) : null);
       } catch { finish(job, null); }
     }
@@ -186,7 +189,7 @@ export async function imageAsDataUrl(path: string, maxDimension: number): Promis
   const api = getDesktop();
   if (!api) return null;
   await learnStamps(api, [path]);
-  const image = await api.getPreview(path, { maxDimension, sourceFileKey: sourceKeyFor(path) }).catch(() => null);
+  const image = await api.getPreview(path, { maxDimension, sourceFileKey: sourceKeyFor(path), ...PREVIEW_MASTER }).catch(() => null);
   if (!image) return null;
   const bytes = new Uint8Array(image.bytes);
   let binary = "";

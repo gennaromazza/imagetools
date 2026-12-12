@@ -6,6 +6,7 @@ import {
   resolveClassificationTargetIds,
   resolveLassoSelection,
   resolveRangeSelection,
+  resolveShiftArrowSelection,
   shouldSelectAllVisible,
   type LassoRect,
 } from "./photo-selection.js";
@@ -81,9 +82,14 @@ describe("focus dopo lasso o Ctrl+A", () => {
 });
 
 describe("destinatari delle scorciatoie di classificazione", () => {
-  it("con più foto selezionate vale la selezione, anche se il focus è fuori", () => {
-    assert.deepEqual(resolveClassificationTargetIds(["a", "b", "c"], "f"), ["a", "b", "c"]);
+  it("con più foto selezionate e il focus su una di loro vale tutta la selezione", () => {
+    assert.deepEqual(resolveClassificationTargetIds(["a", "b", "c"], "b"), ["a", "b", "c"]);
     assert.deepEqual(resolveClassificationTargetIds(["a", "b", "c"], null), ["a", "b", "c"]);
+  });
+
+  it("con il focus su una foto fuori dalla selezione vale solo quella foto (prova dal vivo: P toglieva il Pick alle selezionate)", () => {
+    assert.deepEqual(resolveClassificationTargetIds(["a", "b"], "c"), ["c"]);
+    assert.deepEqual(resolveClassificationTargetIds(["a", "b", "c"], "f"), ["f"]);
   });
 
   it("con una sola foto selezionata vale la foto col focus (frecce + tasto)", () => {
@@ -94,5 +100,28 @@ describe("destinatari delle scorciatoie di classificazione", () => {
   it("senza focus usa la selezione, senza niente non fa nulla", () => {
     assert.deepEqual(resolveClassificationTargetIds(["a"], null), ["a"]);
     assert.deepEqual(resolveClassificationTargetIds([], null), []);
+  });
+});
+
+describe("Maiusc+frecce", () => {
+  const grid = ["a", "b", "c", "d", "e", "f", "g"];
+
+  it("estende dall'ancora alla nuova foto e l'ancora non si sposta", () => {
+    assert.deepEqual(resolveShiftArrowSelection(grid, "b", "b", 2), { selection: ["b", "c"], anchorId: "b" });
+    assert.deepEqual(resolveShiftArrowSelection(grid, "b", "c", 5), { selection: ["b", "c", "d", "e", "f"], anchorId: "b" });
+  });
+
+  it("tornando indietro oltre l'ancora seleziona dall'altra parte, senza foto avanzate", () => {
+    assert.deepEqual(resolveShiftArrowSelection(grid, "d", "f", 1), { selection: ["b", "c", "d"], anchorId: "d" });
+  });
+
+  it("senza ancora visibile parte dalla foto col focus, poi dalla nuova", () => {
+    assert.deepEqual(resolveShiftArrowSelection(grid, "zz", "c", 3), { selection: ["c", "d"], anchorId: "c" });
+    assert.deepEqual(resolveShiftArrowSelection(grid, null, null, 0), { selection: ["a"], anchorId: "a" });
+  });
+
+  it("fuori dalla griglia non fa nulla", () => {
+    assert.equal(resolveShiftArrowSelection(grid, "a", "a", 99), null);
+    assert.equal(resolveShiftArrowSelection([], null, null, 0), null);
   });
 });

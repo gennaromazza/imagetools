@@ -119,6 +119,25 @@ export function resolveRangeSelection(
   return Array.from(next);
 }
 
+/**
+ * Maiusc+freccia: la selezione diventa l'intervallo tra l'ancora e la foto raggiunta, come
+ * Maiusc+clic. L'ancora resta ferma; se non è più visibile si parte dalla foto col focus.
+ */
+export function resolveShiftArrowSelection(
+  visibleIds: readonly string[],
+  anchorId: string | null,
+  focusedId: string | null,
+  nextIndex: number,
+): { selection: string[]; anchorId: string } | null {
+  const nextId = visibleIds[nextIndex];
+  if (!nextId) {
+    return null;
+  }
+  const effectiveAnchor = [anchorId, focusedId].find((id): id is string => Boolean(id) && visibleIds.includes(id!)) ?? nextId;
+  const selection = resolveRangeSelection([], visibleIds, visibleIds.indexOf(effectiveAnchor), nextIndex, false);
+  return selection ? { selection, anchorId: effectiveAnchor } : null;
+}
+
 /** Foto che riceve il focus e l'ancora di Maiusc+click dopo lasso o Ctrl+A. */
 export function pickSelectionAnchor(
   selectedIds: ReadonlySet<string>,
@@ -132,15 +151,16 @@ export function pickSelectionAnchor(
 }
 
 /**
- * Destinatari delle scorciatoie di classificazione: con più foto selezionate vale la
- * selezione intera (anche se il focus è rimasto altrove), con una sola o nessuna vale la
- * foto col focus, così frecce + tasto restano un gesto «una decisione per foto».
+ * Destinatari delle scorciatoie di classificazione, come in Lightroom: con più foto selezionate
+ * vale la selezione intera se il focus è su una di loro (o se non c'è focus); con il focus su una
+ * foto fuori dalla selezione vale solo quella, così frecce + tasto restano un gesto «una decisione
+ * per foto» e P non tocca foto selezionate prima (prima le classificava, o toglieva loro il Pick).
  */
 export function resolveClassificationTargetIds(
   selectedIds: readonly string[],
   focusedId: string | null,
 ): string[] {
-  if (selectedIds.length > 1) {
+  if (selectedIds.length > 1 && (!focusedId || selectedIds.includes(focusedId))) {
     return [...selectedIds];
   }
   if (focusedId) {

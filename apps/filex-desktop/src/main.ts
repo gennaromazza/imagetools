@@ -61,6 +61,7 @@ import type {
   DesktopToolInstallState,
   DesktopThumbnailCacheLookupEntry,
   DesktopThumbnailBatchRequest,
+  DesktopPreviewOptions,
   DesktopThumbnailRequestOptions,
   ImageConverterJobConfig,
   ImageFileFinderJobConfig,
@@ -1906,8 +1907,8 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle(
     "filex:get-preview",
-    (_event, absolutePath: string, options?: { maxDimension?: number; sourceFileKey?: string }) =>
-      getDesktopPreview(absolutePath, options?.maxDimension, options?.sourceFileKey),
+    (_event, absolutePath: string, options?: DesktopPreviewOptions) =>
+      getDesktopPreview(absolutePath, options?.maxDimension, options?.sourceFileKey, options?.usePreviewMaster === true),
   );
   ipcMain.handle("filex:start-psd-jpeg-conversion", (_event, request: DesktopPsdJpegConversionRequest) =>
     startPsdJpegConversionDesktop(request),
