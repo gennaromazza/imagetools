@@ -77,14 +77,21 @@ export function restackFrames<T extends { id: string; z: number }>(frames: reado
 
 export function sanitizeFrame(frame: FreeFrame): FreeFrame {
   // Fino a 3 volte l'area: una foto libera può diventare più grande della sua pagina (per esempio uno sfondo che passa anche sull'altra metà del foglio).
-  const w = clamp(frame.w, 0.04, 3);
-  const h = clamp(frame.h, 0.04, 3);
+  const w = Number(clamp(frame.w, 0.04, 3).toFixed(5));
+  const h = Number(clamp(frame.h, 0.04, 3).toFixed(5));
+  // Una foto libera può uscire in parte dall'area (come i testi), ma almeno un quarto resta dentro: i limiti si calcolano
+  // sulla misura già arrotondata e la posizione si arrotonda verso l'interno, così l'arrotondamento non la spinge fuori.
+  const inside = (value: number, size: number) => {
+    const low = -0.75 * size;
+    const high = 1 - 0.25 * size;
+    const rounded = Number(clamp(value, low, high).toFixed(5));
+    return rounded < low ? Math.ceil(low * 1e5) / 1e5 : rounded > high ? Math.floor(high * 1e5) / 1e5 : rounded;
+  };
   return {
-    // Una foto libera può uscire in parte dall'area (come i testi), ma almeno un quarto resta dentro.
-    x: Number(clamp(frame.x, -0.75 * w, 1 - 0.25 * w).toFixed(5)),
-    y: Number(clamp(frame.y, -0.75 * h, 1 - 0.25 * h).toFixed(5)),
-    w: Number(w.toFixed(5)),
-    h: Number(h.toFixed(5)),
+    x: inside(frame.x, w),
+    y: inside(frame.y, h),
+    w,
+    h,
     rotation: Number(clamp(frame.rotation, -180, 180).toFixed(2)),
     z: Math.round(clamp(frame.z, -1000, 1000)),
   };

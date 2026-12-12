@@ -220,6 +220,7 @@ import {
   type IdPhotoPrintWindow,
 } from "./id-photo-print-service.js";
 import { OpenProjectRequestQueue, PhotoToolHandoffManager } from "./photo-tool-handoff.js";
+import { registerAlbumFlowAgent } from "./album-flow-agent-service.js";
 
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, protocol, screen, session, shell, Tray } = electron;
 
@@ -285,6 +286,7 @@ const devIconStamp = (): string => {
 };
 const appUserModelId = `studio.filex.${requestedTool.id}${app.isPackaged ? "" : devIconStamp()}`;
 let mainWindow: BrowserWindowInstance | null = null;
+let albumFlowAgent: { shutdown(): Promise<void> } | null = null;
 const idPhotoQuitCoordinator = createIdPhotoQuitCoordinator();
 // Photo Selector e Album Flow chiedono al renderer di finire il lavoro (XMP, backup su Drive) prima di chiudere la finestra.
 const usesClosePreparation = requestedTool.id === "photo-selector-app" || requestedTool.id === "album-flow";
@@ -3075,6 +3077,8 @@ if (hasSingleInstanceLock) {
     registerPreviewProtocol();
     registerCrashTelemetryHandlers();
     registerIpcHandlers();
+    // Connettore AI (server MCP) solo per Album Flow: la pipe si apre quando il fotografo lo accende.
+    if (requestedTool.id === "album-flow") albumFlowAgent = registerAlbumFlowAgent(() => mainWindow);
     if (isIdPhotoPackagedSmokeTest) {
       await runIdPhotoPackagedSmokeTest();
       writeBootLog("FileX ID Photo packaged preload and IPC smoke test passed");
@@ -3173,6 +3177,8 @@ app.on("before-quit", (event) => {
   if (nativeShutdownCompleted) {
     return;
   }
+  // La pipe del connettore AI si chiude e il file con il gettone sparisce.
+  void albumFlowAgent?.shutdown();
 
   if (
     usesClosePreparation

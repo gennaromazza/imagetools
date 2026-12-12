@@ -65,6 +65,8 @@ import { setColorLook } from "../model/colorLook";
 import { addAlternatives, addAlternativesRefusal, chooseAlternative, cycleAlternative, spreadAlternatives, suggestForSpread, type CellAlternatives, type SpreadSuggestion } from "../model/similar";
 import { clearSimilarityOverrides, detachPhoto, joinPhotos, separatePhotos } from "../model/similarityOverrides";
 import { SUGGESTED_TAB } from "./LibraryDock";
+import type { WorkspaceAgent } from "../agent/useAgentBridge";
+import { AgentConnectDialog, agentAvailable, useAgentStatus } from "./AgentConnectDialog";
 
 const isTyping = (target: EventTarget | null) => {
   const element = target as HTMLElement | null;
@@ -97,6 +99,8 @@ export interface WorkspaceProps {
   projectFilePath?: string;
   /** Le foto sono state ritrovate da sole con un altro nome del disco: non è una modifica dell'album da salvare sul file. */
   onPathsRebased?: (before: AlbumProjectV2, after: AlbumProjectV2) => void;
+  /** Connettore AI: l'editor offre le sue modifiche annullabili ai comandi dell'AI. */
+  onAgent?: (agent: WorkspaceAgent | null) => void;
 }
 
 const FILE_STATE: Record<FileStatus, { text: string; tone: "ok" | "warn" | "danger" }> = {
@@ -125,7 +129,7 @@ function layoutRefusal(spread: { done?: boolean; areas: ReadonlyArray<{ locked?:
 
 type SidecarColor = "red" | "yellow" | "green" | "blue" | "purple" | null;
 
-export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial = false, fileStatus, onSaveToFile, onProjectFileSaved, projectFilePath, onPathsRebased }: WorkspaceProps) {
+export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial = false, fileStatus, onSaveToFile, onProjectFileSaved, projectFilePath, onPathsRebased, onAgent }: WorkspaceProps) {
   const [history, setHistoryState] = useState<History<AlbumProjectV2>>(() => createHistory(initial));
   // La cronologia più recente vive anche in una ref: i comandi si applicano in modo sincrono (una sola volta, anche in
   // StrictMode) e due modifiche nello stesso istante si compongono invece di sovrascriversi.
@@ -256,6 +260,22 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   const { analysis, progress: similarityProgress } = useSimilarity(project);
   const analysisRef = useRef(analysis);
   analysisRef.current = analysis;
+  // Connettore AI: i comandi dell'AI passano dalla stessa cronologia dei pulsanti (Ctrl+Z li annulla uno per uno).
+  const projectId = project.projectId;
+  const [connecting, setConnecting] = useState(false);
+  const agentStatus = useAgentStatus(agentAvailable());
+  useEffect(() => {
+    if (!onAgent) return undefined;
+    onAgent({
+      projectId,
+      current: () => historyRef.current.present,
+      // L'updater gira qui, fuori da commit: così un errore arriva all'AI invece di diventare un avviso a schermo.
+      commit: (updater) => { const next = updater(historyRef.current.present); commit(() => next); return historyRef.current.present; },
+      analysis: () => analysisRef.current,
+      notify: (message) => notify(message, true),
+    });
+    return () => onAgent(null);
+  }, [commit, notify, onAgent, projectId]);
   const [grouping, setGrouping] = useState(() => readNumber("filex.albumFlow.groupSimilar", 1) === 1);
   const alternatives = useMemo(() => (spread ? spreadAlternatives(project, analysis, spread.id, usage) : NO_ALTERNATIVES), [analysis, project, spread, usage]);
   const suggestions = useMemo(() => (spread && libTab === SUGGESTED_TAB ? suggestForSpread(project, analysis, spread.id, 30, usage) : NO_SUGGESTIONS), [analysis, libTab, project, spread, usage]);
@@ -1343,6 +1363,8 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
           </button>
         ) : null}
         <button type="button" className="btn btn--primary" onClick={() => setDialog("export")} disabled={count === 0} title="Esporta (Ctrl/⌘+E)"><Icon name="export" size={16} /> Esporta</button>
+        {agentAvailable() ? <button type="button" className="btn btn--ghost" onClick={() => setConnecting(true)} title={agentStatus?.clientConnected ? "L'AI è collegata e può modificare questo album" : "Collega la tua intelligenza artificiale"}><span className={`agent-dot${agentStatus?.enabled ? (agentStatus.clientConnected ? " agent-dot--on" : " agent-dot--wait") : ""}`} aria-hidden="true" /> AI</button> : null}
+        {connecting ? <AgentConnectDialog onClose={() => setConnecting(false)} /> : null}
         <button type="button" className="btn btn--ghost" onClick={() => setDialog("shortcuts")} title="Guida con esempi e scorciatoie (?)"><Icon name="keyboard" size={16} /> Guida</button>
       </header>
 

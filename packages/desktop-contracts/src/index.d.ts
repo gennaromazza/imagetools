@@ -1318,7 +1318,51 @@ export interface ArchivioFilterPreviewData {
         mediaType: "photo" | "video" | "other";
     }>;
 }
+export interface DesktopAgentRequest {
+    id: string;
+    tool: string;
+    args: Record<string, unknown>;
+}
+export type DesktopAgentContent = {
+    type: "text";
+    text: string;
+} | {
+    type: "image";
+    mimeType: "image/jpeg";
+    data: string;
+};
+export interface DesktopAgentResponse {
+    id: string;
+    ok: boolean;
+    content: DesktopAgentContent[];
+}
+export interface DesktopAgentStatus {
+    enabled: boolean;
+    listening: boolean;
+    clientConnected: boolean;
+    lastAction: string | null;
+    endpointFile: string | null;
+}
+export interface DesktopAgentClientSetup {
+    command: string;
+    args: string[];
+    env: Record<string, string>;
+    claudeCodeCommand: string;
+    jsonSnippet: string;
+    claudeDesktopConfigPath: string | null;
+}
 export interface FileXDesktopApi {
+    onAgentRequest?: (listener: (request: DesktopAgentRequest) => void) => () => void;
+    respondAgentRequest?: (response: DesktopAgentResponse) => Promise<void>;
+    getAgentStatus?: () => Promise<DesktopAgentStatus>;
+    setAgentEnabled?: (enabled: boolean) => Promise<DesktopAgentStatus>;
+    saveAgentBackup?: (projectJson: string, label: string) => Promise<string>;
+    getAgentClientSetup?: () => Promise<DesktopAgentClientSetup>;
+    configureClaudeDesktop?: () => Promise<{
+        ok: boolean;
+        message: string;
+        backupPath?: string;
+    }>;
   sendAlbumFlowHandoff: (request: DesktopAlbumFlowHandoffRequest) => Promise<DesktopPhotoToolHandoffSendResult>;
     getRuntimeInfo: () => Promise<DesktopRuntimeInfo>;
     getGraphicsStatus: () => Promise<DesktopGraphicsStatus>;

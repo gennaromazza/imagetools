@@ -272,7 +272,26 @@ export interface PhotoColorTone {
 /** Canali della curva di viraggio. */
 export type PhotoCurveChannel = "rgb" | "red" | "green" | "blue";
 
+/** Scheda di una foto scritta dall'AI collegata ad Album Flow (connettore MCP): cosa racconta e come usarla. */
+export interface AlbumAgentNote {
+  /** PSO, PSA, USC, CER, COP, RIC, DET, ALT… */
+  moment: string;
+  /** D dettaglio, R ritratto, MB mezzo busto, FI figura intera, G gruppo, A ambiente. */
+  kind: string;
+  /** Cosa succede e con chi («sposa con il padre»). */
+  expression: string;
+  strength: 1 | 2 | 3 | 4 | 5;
+  /** Regge una pagina da sola. */
+  full: boolean;
+  role: string;
+  /** Dove sta il soggetto: centra il ritaglio. */
+  subject: "sx" | "c" | "dx";
+  notes: string;
+}
+
 export interface AlbumAssetV2 extends ImageAsset {
+  /** Scheda dell'AI (connettore MCP); assente = non ancora guardata. */
+  agentNote?: AlbumAgentNote;
   /** Luci, ombre, color grading e mixer colori (a schermo e nell'esportazione); assente = nessuna correzione di questo tipo. */
   colorTone?: PhotoColorTone;
   /** Correzione colore (luminosità, contrasto, saturazione, temperatura, tinta) applicata a schermo e nell'esportazione; assente = foto com'è. */
@@ -337,4 +356,14 @@ export interface AlbumProjectV2 {
   eventDateIgnored?: string[];
   /** Look colore (LUT 3D) usati dalle foto del progetto; assente = nessuno. */
   colorLooks?: AlbumColorLook[];
+  /** Stile del fotografo usato dal connettore AI; assente = Stile di base. */
+  styleId?: string;
+  /** L'ultima proposta del motore del racconto applicata (id delle foto per pagina): serve a imparare dalle correzioni del fotografo. */
+  agentProposal?: AlbumAgentProposal;
+}
+
+export interface AlbumAgentProposal {
+  styleId: string;
+  createdAt: string;
+  spreads: Array<{ left?: string[]; right?: string[]; full?: string[] }>;
 }

@@ -1248,3 +1248,13 @@ test("template libero: la sovrapposizione si cambia un livello alla volta e i li
   for (let step = 0; step < 6; step += 1) moving = restackFrames(moving, "a", "back");
   assert.deepEqual(moving.map((frame) => frame.z).sort(), [0, 1, 2], "ripetere «porta dietro» non fa scendere i livelli sotto zero");
 });
+
+test("cornice libera: dopo l'arrotondamento resta dentro almeno un quarto", async () => {
+  const { sanitizeFrame } = await import("./templates");
+  for (const w of [0.333333, 0.123457, 0.777777, 0.0666667]) {
+    const low = sanitizeFrame({ x: -10, y: -10, w, h: w, rotation: 0, z: 0 });
+    assert.ok(low.x >= -0.75 * low.w && low.y >= -0.75 * low.h, `sinistra/alto, w=${w}: x=${low.x}`);
+    const high = sanitizeFrame({ x: 10, y: 10, w, h: w, rotation: 0, z: 0 });
+    assert.ok(high.x <= 1 - 0.25 * high.w && high.y <= 1 - 0.25 * high.h, `destra/basso, w=${w}: x=${high.x}`);
+  }
+});

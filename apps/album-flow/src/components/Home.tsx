@@ -6,6 +6,7 @@ import { STAGES } from "../model/store";
 import { NewAlbumDialog, type NewAlbumResult } from "./NewAlbumDialog";
 import { Icon } from "./icons";
 import { ContextMenu, Modal, type MenuItem } from "./ui";
+import { AgentConnectDialog, agentAvailable } from "./AgentConnectDialog";
 
 type View = "columns" | "list" | "grid";
 type Sort = "updated" | "name" | "created";
@@ -53,6 +54,7 @@ export function Home(props: HomeProps) {
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [connecting, setConnecting] = useState(false);
   const [sort, setSort] = useState<Sort>("updated");
   const [view, setView] = useState<View>(() => { try { return (localStorage.getItem("filex.albumFlow.homeView") as View) || "columns"; } catch { return "columns"; } });
   const [menu, setMenu] = useState<{ x: number; y: number; project: AlbumProjectV2 } | null>(null);
@@ -133,6 +135,8 @@ export function Home(props: HomeProps) {
         <label className="home__search"><Icon name="search" size={16} /><input spellCheck={false} type="search" placeholder="Cerca un album" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca un album" /></label>
         <label className="home__sort home__reopen" title="All'avvio apre direttamente l'ultimo album su cui stavi lavorando"><input type="checkbox" checked={props.reopenLast} onChange={(event) => props.onReopenLast(event.target.checked)} /> Riapri l'ultimo album all'avvio</label>
         {props.onAutoBackup ? <label className="home__sort home__reopen" title="Quando chiudi il programma, salva su Google Drive il progetto degli album modificati (mai le foto). Serve aver collegato Drive dal pulsante «Drive» di un album."><input type="checkbox" checked={Boolean(props.autoBackup)} onChange={(event) => props.onAutoBackup?.(event.target.checked)} /> Backup su Drive alla chiusura</label> : null}
+        {agentAvailable() ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConnecting(true)} title="Collega la tua intelligenza artificiale perché impagini gli album">Connetti AI</button> : null}
+        {connecting ? <AgentConnectDialog onClose={() => setConnecting(false)} /> : null}
         {props.onWhatsNew ? <button type="button" className="btn btn--ghost btn--sm" onClick={props.onWhatsNew} title="Cosa c'è di nuovo in questa versione e dove trovarlo">Novità</button> : null}
         <label className="home__sort"><Icon name="sort" size={16} />
           <select value={sort} onChange={(event) => setSort(event.target.value as Sort)} aria-label="Ordina gli album">

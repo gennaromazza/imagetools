@@ -160,6 +160,13 @@ function validateProject(value: unknown): asserts value is AlbumProjectV2 {
     optionalNumber(asset.captureTimeMs, `assets[${index}].captureTimeMs`, 0);
     if (asset.albumTags !== undefined) for (const tag of list(asset.albumTags, `assets[${index}].albumTags`)) oneOf(tag, ["cover", "panorama", "main", "social"], "albumTags");
     if (asset.labelIds !== undefined) list(asset.labelIds, `assets[${index}].labelIds`).forEach((label) => text(label, "labelIds"));
+    if (asset.agentNote !== undefined) {
+      const note = record(asset.agentNote, `assets[${index}].agentNote`);
+      for (const key of ["moment", "kind", "expression", "role", "notes"]) text(note[key], `assets[${index}].agentNote.${key}`, true);
+      oneOf(note.strength, [1, 2, 3, 4, 5], `assets[${index}].agentNote.strength`);
+      oneOf(note.full, [true, false], `assets[${index}].agentNote.full`);
+      oneOf(note.subject, ["sx", "c", "dx"], `assets[${index}].agentNote.subject`);
+    }
     if (asset.colorAdjust !== undefined) {
       const adjust = record(asset.colorAdjust, `assets[${index}].colorAdjust`);
       for (const key of ["brightness", "contrast", "saturation", "temperature", "tint"]) optionalNumber(adjust[key], `assets[${index}].colorAdjust.${key}`, -100, 100);
@@ -212,6 +219,16 @@ function validateProject(value: unknown): asserts value is AlbumProjectV2 {
   }
 
   if (p.coverAssetId !== undefined && (typeof p.coverAssetId !== "string" || !assetIds.has(p.coverAssetId))) fail("La copertina usa una foto che non esiste nella libreria.");
+  if (p.styleId !== undefined) text(p.styleId, "styleId");
+  if (p.agentProposal !== undefined) {
+    const proposal = record(p.agentProposal, "agentProposal");
+    text(proposal.styleId, "agentProposal.styleId");
+    text(proposal.createdAt, "agentProposal.createdAt");
+    for (const spread of list(proposal.spreads, "agentProposal.spreads")) {
+      const pages = record(spread, "agentProposal.spreads[]");
+      for (const page of ["left", "right", "full"]) if (pages[page] !== undefined) list(pages[page], `agentProposal.spreads[].${page}`).forEach((id) => text(id, `agentProposal.spreads[].${page}[]`));
+    }
+  }
 
   if (p.similarity !== undefined) {
     const similarity = record(p.similarity, "similarity");

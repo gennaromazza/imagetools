@@ -1,5 +1,9 @@
 # Album AI — impaginazione automatica nello stile di Gennaro
 
+> Dal 2026-11-26 il modo preferito è il **connettore AI** di Album Flow (strumenti MCP `album-flow`, tasto «Connetti AI»):
+> l'album si costruisce dentro l'app, in diretta. Questi script restano il ripiego quando il connettore non c'è; le
+> regole di stile sono riportate anche nella skill `/impagina-album`.
+
 Strumento di sviluppo (non distribuito con la Suite): dalla selezione JPG di un matrimonio produce un progetto
 Album Flow già impaginato (`.filex-album.json`, da aprire con Home → «Apri progetto…»). Non modifica Album Flow,
 non scrive mai nelle cartelle delle foto originali. Per usarlo con Claude Code: skill `/impagina-album`.
@@ -14,6 +18,10 @@ non scrive mai nelle cartelle delle foto originali. Per usarlo con Claude Code: 
 | 4. Frasi e apertura | `lavori/<lavoro>/frasi.json` (nomi, data, frasi; i versi di canzoni li sceglie Gennaro) | Claude |
 | 5. Impaginazione e file | `python impagina.py <lavoro>` | script |
 | 6. Imparare dalle correzioni | `python leggi_album_app.py <lavoro> "<nome progetto>"`, poi `ALBUM_DATI=<lavoro> python confronta.py` | script + Claude |
+
+Motore del racconto dentro Album Flow (connettore AI, `propose_album`): per misurarlo su un album finito con le schede
+dell'AI, `npx tsx tools/album-ai/confronta-motore.ts "<album .filex-album.json>" tools/album-ai/stile/gennaro.filex-stile.json`
+(sola lettura; stampa foto in comune, pagine identiche, doppie per capitolo, fogli fissi).
 
 `<lavoro>` è una cartella in `lavori/` (per esempio `nicola-carla-2026-06-05`): contiene foto, dati e anteprime del
 cliente ed è esclusa da Git.

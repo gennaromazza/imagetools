@@ -1,6 +1,6 @@
 import * as electron from "electron";
 import type { IpcRendererEvent } from "electron";
-import type { FileXDesktopApi } from "@photo-tools/desktop-contracts";
+import type { DesktopAgentRequest, FileXDesktopApi } from "@photo-tools/desktop-contracts";
 
 const { contextBridge, ipcRenderer, webUtils } = electron;
 
@@ -78,6 +78,21 @@ const api: FileXDesktopApi = {
     };
   },
   completeClosePreparation: () => ipcRenderer.invoke("filex:complete-close-preparation"),
+  onAgentRequest: (listener) => {
+    const wrappedListener = (_event: IpcRendererEvent, request: DesktopAgentRequest) => {
+      listener(request);
+    };
+    ipcRenderer.on("filex:agent-request", wrappedListener);
+    return () => {
+      ipcRenderer.removeListener("filex:agent-request", wrappedListener);
+    };
+  },
+  respondAgentRequest: (response) => ipcRenderer.invoke("filex:agent-respond", response),
+  getAgentStatus: () => ipcRenderer.invoke("filex:agent-status"),
+  setAgentEnabled: (enabled) => ipcRenderer.invoke("filex:agent-set-enabled", enabled),
+  saveAgentBackup: (projectJson, label) => ipcRenderer.invoke("filex:agent-save-backup", projectJson, label),
+  getAgentClientSetup: () => ipcRenderer.invoke("filex:agent-client-setup"),
+  configureClaudeDesktop: () => ipcRenderer.invoke("filex:agent-configure-claude-desktop"),
   canStartDragOut: (absolutePaths) => ipcRenderer.invoke("filex:can-start-drag-out", absolutePaths),
   startDragOut: (absolutePaths) => ipcRenderer.send("filex:start-drag-out", absolutePaths),
   readFile: (absolutePath) => ipcRenderer.invoke("filex:read-file", absolutePath),
