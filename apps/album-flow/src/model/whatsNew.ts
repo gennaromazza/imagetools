@@ -21,6 +21,28 @@ export interface WhatsNewRelease {
 /** Dal più recente al più vecchio. */
 export const WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: "0.2.64",
+    date: "2026-12-12",
+    headline: "Collega la tua AI e fai impaginare l'album",
+    items: [
+      {
+        title: "Connetti la tua intelligenza artificiale",
+        text: "Collega Claude (o un altro assistente che parla MCP) ad Album Flow: guarda le foto, le descrive e impagina l'album con i tuoi layout, margini e cornici, senza muovere il mouse. Funziona solo sul tuo PC, resta spento finché non lo accendi e ogni sua modifica si annulla con Ctrl+Z.",
+        where: ["Connetti AI", "AI"],
+      },
+      {
+        title: "Il tuo stile",
+        text: "Scegli o importa lo Stile del fotografo: fogli fissi, regole sulle pagine e gusto per i momenti. L'AI lo rilegge a ogni sessione e Album Flow controlla l'album sulle tue regole prima della consegna.",
+        where: ["Connetti AI", "Il tuo stile"],
+      },
+      {
+        title: "Proposta dell'album dal racconto",
+        text: "L'AI scrive una scheda per ogni foto e propone le pagine seguendo scene, capitoli e ritmo. La proposta si applica solo quando dai il via e puoi correggerla come un album normale.",
+        where: ["Connetti AI"],
+      },
+    ],
+  },
+  {
     version: "0.2.63",
     date: "2026-12-03",
     headline: "Colore più preciso e cursori più fluidi",

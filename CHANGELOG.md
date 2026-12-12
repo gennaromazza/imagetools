@@ -46,6 +46,14 @@
 
 
 
+## 2026-12-12 - Album Flow 0.2.64
+
+- Nuovo: connettore AI (server MCP). «Connetti AI» in Home e «AI» nell'editor collegano il tuo assistente AI ad Album Flow: legge le foto, scrive una scheda per ciascuna e impagina l'album con gli stessi layout, margini, cornici e ritocchi dell'editor. Il canale è locale (named pipe con gettone, nessun dato in rete), l'interruttore è spento di default e ogni modifica dell'AI passa dalla cronologia dell'editor, quindi si annulla con Ctrl+Z un passo alla volta.
+- Nuovo: Stile del fotografo («Il tuo stile» nella finestra Connetti AI). Archivio di Stili con uno Stile per progetto, Stile di base del matrimonio, importazione ed esportazione di file di Stile, regole dette a parole; l'AI lo legge a ogni sessione e `check_album` controlla l'album anche sui fogli fissi e sulle regole dello Stile.
+- Nuovo: motore del racconto (`propose_album`): propone l'album dalle schede delle foto con scene, tetto per scena, doppie per capitolo e ritmo; si applica solo con conferma esplicita e l'ultima proposta resta nel progetto (`agentProposal`) per imparare dalle correzioni.
+- Nuovo: strumenti `photo`, `spread` e `text` (inquadratura, rotazione, bordo, blocco, varianti, divisione, scambio, duplica, Mescola, specchia, modelli, testi), `mono` in `set_style`, `page_layouts` e `set_layout`, provini e anteprime in ordine di scatto.
+- Interno: server MCP in `apps/filex-desktop/src/album-flow-mcp/` (eseguito con l'exe di Album Flow e `ELECTRON_RUN_AS_NODE=1`), servizio nel processo principale, esecutore nel renderer (`apps/album-flow/src/agent/`), motore in `src/story/`, Stile in `src/style/`. Prove nella Dev Console: `test:album-flow-agent`, `test:album-flow-agent-bridge`, `test:album-flow-style`, `test:album-flow-narrative`.
+
 ## 2026-12-03 - Album Flow 0.2.63
 
 - Migliorato: cursori fluidi nella finestra «Colore». Durante il trascinamento la foto si ridisegna su tela a ogni fotogramma con una bozza (tabella 17³ su 640 px, circa 20 ms invece di circa 100 ms più la codifica JPEG); dopo 180 ms di pausa arriva la versione piena (33³ sull'anteprima intera). Le foto dello spread dietro la finestra ricalcolano solo a cursore fermo, l'istogramma dopo 200 ms. Misurati circa 39 fps durante un trascinamento continuo.

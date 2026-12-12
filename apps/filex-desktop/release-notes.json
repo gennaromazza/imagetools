@@ -781,6 +781,11 @@
       "Nuovo: pulsante «Simili» nella barra della libreria per attivare o disattivare il raggruppamento in un clic.",
       "Nuovo: nella vista grande (Spazio) Backspace aggiunge all'elenco tutte le foto simili del gruppo, restando sulla foto mostrata; un secondo Backspace le nasconde."
     ],
+    "0.2.64": [
+      "Nuovo: «Connetti AI» in Home e «AI» nell'editor. Il tuo assistente AI (Claude o un altro che parla MCP) si collega ad Album Flow e impagina l'album dalle foto con i tuoi layout, margini e cornici. L'interruttore è spento finché non lo accendi tu e le foto restano sul tuo PC.",
+      "Nuovo: «Il tuo stile» dentro Connetti AI. Scegli o importa lo Stile del fotografo (fogli fissi, regole sulle pagine, gusto per i momenti): l'AI lo legge a ogni sessione e Album Flow controlla l'album sulle tue regole.",
+      "Nuovo: l'AI scrive una scheda per ogni foto, propone l'album col motore del racconto e lo applica solo dopo il tuo via. Ogni sua modifica si annulla con Ctrl+Z, un passo alla volta."
+    ],
     "0.2.63": [
       "Migliorato: nella finestra «Colore» la foto segue i cursori a ogni fotogramma, poi si completa in piena qualità appena ti fermi.",
       "Migliorato: Mixer colori e Vividezza non cambiano più la tinta dei colori, e cieli e sfumature restano senza bande anche con curve e look forti."

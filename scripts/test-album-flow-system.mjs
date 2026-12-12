@@ -119,6 +119,24 @@ for (const sitemap of ["sitemap.xml", "sitemap-filex-suite.xml"]) {
   assert.ok(readFileSync(join(root, "website", sitemap), "utf8").includes("/strumenti/album-flow/testi-e-date/"), `la pagina su testi e date manca in ${sitemap}`);
 }
 assert.ok(readFileSync(join(root, "website", "strumenti", "album-flow", "index.html"), "utf8").includes("testi-e-date/index.html"), "la pagina di Album Flow deve rimandare a quella su testi e date");
+// Pagina del sito sul connettore AI: esiste, è coerente, nomina i pulsanti veri e non rimanda a file mancanti.
+const agentPagePath = join(root, "website", "strumenti", "album-flow", "connettore-ai");
+assert.ok(existsSync(join(agentPagePath, "index.html")), "pagina del sito sul connettore AI assente");
+const agentPage = readFileSync(join(agentPagePath, "index.html"), "utf8");
+assert.ok(agentPage.includes('rel="canonical" href="https://filexsuite.com/strumenti/album-flow/connettore-ai/"'), "canonical della pagina sul connettore AI errato");
+for (const label of ["Connetti AI", "Il tuo stile", "FileX All Access", "Specifiche tecniche"]) {
+  assert.ok(agentPage.includes(label), `la pagina sul connettore AI deve nominare «${label}»`);
+  if (label !== "FileX All Access" && label !== "Specifiche tecniche") assert.ok(src("components/AgentConnectDialog.tsx").includes(label) || src("components/StylePanel.tsx").includes(label) || src("components/Home.tsx").includes(label), `«${label}» citato dal sito non esiste più nell'app`);
+}
+for (const block of agentPage.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(block[1]);
+for (const reference of agentPage.matchAll(/(?:src|href)="((?:\.\.\/)+[^"#]*)"/g)) {
+  const target = join(agentPagePath, reference[1]);
+  assert.ok(existsSync(target) || existsSync(join(target, "index.html")), `la pagina sul connettore AI rimanda a un file che non c'è: ${reference[1]}`);
+}
+for (const sitemap of ["sitemap.xml", "sitemap-filex-suite.xml"]) {
+  assert.ok(readFileSync(join(root, "website", sitemap), "utf8").includes("/strumenti/album-flow/connettore-ai/"), `la pagina sul connettore AI manca in ${sitemap}`);
+}
+assert.ok(readFileSync(join(root, "website", "strumenti", "album-flow", "index.html"), "utf8").includes("connettore-ai/index.html"), "la pagina di Album Flow deve rimandare a quella sul connettore AI");
 // Pagina del sito sui look da LUT: esiste, è coerente, nomina i pulsanti veri e non rimanda a file mancanti.
 const lookPath = join(root, "website", "strumenti", "album-flow", "look-lut");
 assert.ok(existsSync(join(lookPath, "index.html")), "pagina del sito sui look da LUT assente");
