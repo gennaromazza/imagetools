@@ -576,6 +576,11 @@
     "0.1.56": [
       "Corretto: nell'anteprima grande, tenendo premuto un tasto di classificazione (stelle, P, X, U, colori) non vengono più valutate a raffica le foto successive: un tasto premuto vale una sola decisione.",
       "Corretto: se il file del progetto non si riesce a leggere (per esempio bloccato dall'antivirus o da un servizio di sincronizzazione), il salvataggio automatico non lo riscrive più da zero e non perde i dati del progetto master."
+    ],
+    "0.1.57": [
+      "Più veloce: le miniature dei JPG pesanti si creano di nuovo in circa un terzo del tempo, come prima dell'ultimo aggiornamento, senza scrivere copie inutili su disco.",
+      "Corretto: P, stelle, colori ed etichette da tastiera vanno alla foto su cui sei, anche se altre foto sono selezionate; prima finivano sulle selezionate e P poteva togliere loro il Pick.",
+      "Corretto: Maiusc+clic seleziona l'intervallo a partire dalla foto su cui sei arrivato con le frecce o con l'anteprima, non dall'ultima cliccata; Maiusc+frecce ora estende la selezione."
     ]
   },
   "id-photo": {

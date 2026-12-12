@@ -30,6 +30,13 @@
   release-filex-suite.bat, sezione "4. Richiesta nuova versione".
 -->
 
+## 2026-12-12 - Image Select Pro 0.1.57
+
+- Più veloce: il caricamento delle miniature era rallentato dal 30 novembre. Per ogni JPG oltre 4 MB il servizio immagini creava prima una copia a 2400 px (codifica, scrittura in cache su disco) e solo dopo la miniatura. Misurato su 12 JPG reali da 16,8 MB: da 204 a 604 ms a miniatura, con 0,6 MB scritti per foto. Ora la miniatura si ricava di nuovo direttamente dall'originale.
+- Corretto: con più foto selezionate e il cursore su un'altra foto (raggiunta con le frecce o tolta dalla selezione col clic), P, stelle, colori (Ctrl+6…9, V, 0) ed etichette da tastiera finivano sulle foto selezionate, e P toglieva loro il Pick. Ora, come in Lightroom, valgono per tutta la selezione solo se il cursore è su una foto selezionata; altrimenti solo per la foto col cursore. Una foto nascosta dai filtri non diventa mai il bersaglio.
+- Corretto: Maiusc+clic partiva sempre dall'ultima foto cliccata col mouse, anche dopo frecce, avanzamento automatico o anteprima grande, e selezionava foto in più. Ora il punto di partenza segue anche quei movimenti; Maiusc+frecce estende la selezione (prima spostava solo il cursore).
+- Interno: la copia locale a 2400 px (`usePreviewMaster` in `DesktopThumbnailRequestOptions` e `DesktopPreviewOptions`) è facoltativa e la chiede solo Album Flow, che resta invariato sui dischi di rete; `resolveClassificationTargetIds` e il nuovo `resolveShiftArrowSelection` in `photo-selection.ts`. Prove: `test:photo-selector-selection`, `test:album-flow-network` e il nuovo `test:photo-selector-colors` (assegnazione e filtro colori), nella Dev Console.
+
 ## 2026-12-10 - Archivio Flow 0.1.47
 
 - Lavori sempre nell'elenco: le cartelle dei lavori create ad app chiusa, o rimaste da un'importazione interrotta, ricompaiono all'avvio e si ritrovano in «Lavoro esistente».
