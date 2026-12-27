@@ -473,6 +473,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 
 .cell { position: absolute; overflow: hidden; z-index: 2; transition: left 0.28s ease, top 0.28s ease, width 0.28s ease, height 0.28s ease; }
 .spread--stage .cell { cursor: pointer; }
+/* Una foto che si può trascinare per scambiarla o spostarla lo dice con la mano che afferra. */
+.spread--stage .cell[draggable="true"] { cursor: grab; }
 .spread--stage .cell:hover .cell__content::after { box-shadow: inset 0 0 0 2px rgba(212, 184, 125, 0.65); }
 .cell { pointer-events: none; }
 .cell > * { pointer-events: auto; }
@@ -508,7 +510,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .cell__resize { position: absolute; right: 0; bottom: 0; z-index: 7; width: 18px; height: 18px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--accent-bright) 50%); border-radius: 0 0 2px 0; touch-action: none; }
 .spread--stage .cell.cell--free { cursor: move; }
 .cell--selected .cell__content::after { box-shadow: inset 0 0 0 3px var(--accent-bright); }
-.cell--cropping { cursor: move !important; z-index: 9; }
+/* In ritaglio si muove la foto dentro la cornice (mano), non la cornice (croce delle pagine libere): due gesti, due cursori. */
+.cell--cropping { cursor: grab !important; z-index: 9; }
+.cell--cropping:not(.cell--line):active { cursor: grabbing !important; }
 .cell--cropping .cell__content::after { box-shadow: inset 0 0 0 3px var(--accent-bright), inset 0 0 0 5px rgba(0, 0, 0, 0.35); }
 .cell--lowres:not(.cell--selected) .cell__content::after { box-shadow: inset 0 0 0 2px rgba(224, 183, 102, 0.8); }
 .cell--flash .cell__content::after { animation: flash 0.6s ease-in-out 3; }
@@ -535,7 +539,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .spread__toolbar--col .straighten { flex-direction: column; padding: 2px 0; gap: 3px; }
 .spread__toolbar--col .straighten > span { display: none; }
 .spread__toolbar--col .straighten select { width: 38px; padding: 3px 2px; font-size: 10px; text-overflow: ellipsis; }
-.divider { position: absolute; z-index: 7; touch-action: none; }
+/* Sopra la foto selezionata (8, viene prima nel documento) e sotto quella in ritaglio (9): il separatore si prende da entrambi i lati anche con una foto selezionata, e le maniglie del ritaglio restano raggiungibili. */
+.divider { position: absolute; z-index: 8; touch-action: none; }
 .divider__bar { position: absolute; border-radius: 4px; background: transparent; transition: background 0.12s; }
 .divider--row { cursor: col-resize; }
 .divider--row .divider__bar { left: -8px; width: 16px; top: 0; bottom: 0; }

@@ -13,7 +13,7 @@ import { setAlbumGap, alignFitAreas, refreshAssetShapes, applyCandidate, applyCa
 import { autoBuildAlbum, fillSpread, nextEmptySpread, nextUnusedAssets, type AutoBuildOptions } from "../model/autobuild";
 import { applyChapterPreset, assignAssets, createChapter, moveChapter, recolorChapter, removeChapter, renameChapter, type ChapterPreset } from "../model/chapters";
 import { applyImport, folderOf, planImport } from "../model/import";
-import { alignArea, appendAssets, dropOnSpreadPlanned, moveFrameToArea, moveItemToArea, moveRefusal, moveToNewSpread, moveToSpread, removeItem, removeRefusal, replaceItemAsset, resetItemView, setItemBorder, setItemView, toggleItemLock } from "../model/items";
+import { alignArea, appendAssets, dropOnSpreadPlanned, moveFrameToArea, moveItemToArea, moveRefusal, moveToNewSpread, moveToSpread, removeItem, removeItems, removeRefusal, replaceItemAsset, resetItemView, setItemBorder, setItemView, toggleItemLock } from "../model/items";
 import { applySidecarReadings, setColorLabel, setPickStatus, rotateAssetQuarter, rotationRefusal, setCoverAsset, assetUsage, unusedAssets, clearRatings, setRatingPolicy, locateAsset, removeAssets, reorderAssets, setRating, setSortKey, toggleAssetsTag, type LibraryTab } from "../model/library";
 import { countItems, findItem, hasFreeLayout, nowIso, touch } from "../model/project";
 import { addSpread, clearSpread, duplicateSpread, moveSpread, moveSpreads, removeSpread, setSpreadDone, setSplitMode, splitRefusal, swapAreas, swapRefusal } from "../model/spreads";
@@ -29,6 +29,7 @@ import { SocialStudio } from "./SocialStudio";
 import { FormatDialog } from "./FormatDialog";
 import { TemplateEditor, seedFromArea, type TemplateSeed } from "./TemplateEditor";
 import { cropFrameTo } from "../model/freeCrop";
+import { arrowIntent, deleteTargets, togglePicked } from "../model/gestures";
 import { alignFrames, applyFrameRects, distributeFrames, duplicateFrames, movableFrames, nudgeFrames } from "../model/freeGroup";
 import { applyTemplate as applyTemplateModel, applyTemplatesToAlbum, createTemplateId, loadTemplates, removeTemplate, reorderFrame, saveTemplates, setFrame, templateFromArea, templateTarget, upsertTemplate } from "../model/templates";
 import { Filmstrip } from "./Filmstrip";
@@ -155,6 +156,8 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
   const [pickedItemIds, setPickedItemIds] = useState<string[]>([]);
   const pickedRef = useRef(pickedItemIds);
   pickedRef.current = pickedItemIds;
+  const selectedRef = useRef(selectedItemId);
+  selectedRef.current = selectedItemId;
   // «Personalizza»: pannello di sfondi, testi e libreria; il testo o la grafica selezionati stanno sopra le foto.
   const [designOpen, setDesignOpen] = useState(false);
   const [designTab, setDesignTab] = useState<DesignTab>("text");
@@ -678,10 +681,10 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
     activateArea: (i) => setActiveArea(i),
     togglePick: (itemId, i) => {
       setZone("stage"); setActiveArea(i); setSelectedOverlayId(null); setCropMode(false);
-      setPickedItemIds((previous) => {
-        const base = previous.length > 0 ? previous : selectedItemId ? [selectedItemId] : [];
-        return base.includes(itemId) ? base.filter((id) => id !== itemId) : [...base, itemId];
-      });
+      // Una foto selezionata oppure più foto scelte, mai le due cose insieme: con una sola foto rimasta, quella diventa la selezionata.
+      const next = togglePicked({ selected: selectedRef.current, picked: pickedRef.current }, itemId);
+      setPickedItemIds([...next.picked]);
+      setSelectedItemId(next.selected);
     },
     editItems: (itemIds) => void editMany(itemIds),
     pickItems: (itemIds, i) => {
@@ -740,7 +743,10 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
       const source = findItem(historyRef.current.present, itemId);
       if ((spread?.areas[target.areaIndex]?.locked && !(target.zone === "center" && target.itemId)) || (source?.area.locked && source.spread.id === spread?.id && !(target.zone === "center" && target.itemId))) { notify("Layout bloccato: puoi scambiare due foto (rilascio al centro), ma per spostarle sblocca il layout (lucchetto)."); return; }
       let rebuilt = false;
+      const before = historyRef.current.present;
       commit((p) => { const plan = dropOnSpreadPlanned(p, spreadId, target, { kind: "item", itemId }); rebuilt = plan.rebuilt; return plan.project; });
+      // Niente è cambiato (pagina piena, foto bloccata): si dice, invece di annunciare uno spostamento che non c'è stato.
+      if (historyRef.current.present === before) { notify("La foto non si può mettere lì: la pagina ha già 12 foto oppure una delle due foto è bloccata."); return; }
       setActiveArea(target.areaIndex);
       // Ogni rilascio dice cosa è successo e si annulla con un clic (prima solo il ripiegamento del layout lo diceva).
       if (rebuilt) notify(REBUILT_NOTE, true);
@@ -1111,14 +1117,30 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
       // A / Maiusc+A: la variante simile successiva o precedente della foto selezionata nello spread.
       if (key === "a" && state.selectedItemId && state.zone === "stage") { event.preventDefault(); actions.cycleAlternative(state.selectedItemId, event.shiftKey ? -1 : 1); return; }
       // Frecce con foto libere scelte: spostano la foto (o il gruppo) di 1 mm, con Maiusc di 10 mm. Senza foto libere scelte restano la navigazione tra gli spread.
-      if (event.key.startsWith("Arrow") && state.zone === "stage" && !state.cropMode) {
+      if (event.key.startsWith("Arrow") && state.zone === "stage") {
         const ids = pickedRef.current.length > 1 ? pickedRef.current : state.selectedItemId ? [state.selectedItemId] : [];
-        if (ids.length > 0 && movableFrames(historyRef.current.present, ids).length > 0) {
+        const intent = arrowIntent({ key: event.key, cropMode: state.cropMode, movable: ids.length > 0 && movableFrames(historyRef.current.present, ids).length > 0, areaFree: Boolean(state.spread && hasFreeLayout(state.spread.areas[state.areaIndex])) });
+        const sx = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+        const sy = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+        if (intent === "nudge") {
           const step = event.shiftKey ? 10 : 1;
-          const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
-          const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
           event.preventDefault();
-          commit((p) => nudgeFrames(p, ids, dx, dy), `nudge:${ids.join(",")}`);
+          commit((p) => nudgeFrames(p, ids, sx * step, sy * step), `nudge:${ids.join(",")}`);
+          return;
+        }
+        if (intent === "pan") {
+          // In ritaglio le frecce muovono la foto nella cornice (come trascinarla): 1% a colpo, 5% con Maiusc. Mai lo spread né il layout.
+          event.preventDefault();
+          const target = state.selectedItemId;
+          const item = target ? findItem(historyRef.current.present, target)?.item : undefined;
+          if (!target || !item) return;
+          const step = event.shiftKey ? 0.05 : 0.01;
+          commit((p) => setItemView(p, target, { cx: item.cx - sx * step, cy: item.cy - sy * step }), `view:${target}`);
+          return;
+        }
+        if (intent === "explain-free") {
+          event.preventDefault();
+          notify("Pagina libera: le frecce spostano la foto scelta. Per cambiare layout usa Mescola nella striscia della pagina.");
           return;
         }
       }
@@ -1131,7 +1153,20 @@ export function Workspace({ initial, onChange, onExit, onOpenCopy, startInSocial
         case "End": event.preventDefault(); goTo(state.count - 1); return;
         case "Delete": case "Backspace":
           if (state.selectedOverlayId && state.spread) { event.preventDefault(); const target = state.selectedOverlayId; commit((p) => removeOverlay(p, state.spread!.id, target)); setSelectedOverlayId(null); return; }
-          if (state.selectedItemId && state.zone === "stage") { event.preventDefault(); actions.removeItem(state.selectedItemId); } return;
+          if (state.zone === "stage") {
+            const targets = deleteTargets({ selected: state.selectedItemId, picked: pickedRef.current });
+            if (targets.length === 1) { event.preventDefault(); actions.removeItem(targets[0]); }
+            else if (targets.length > 1) {
+              // Più foto scelte: si tolgono tutte quelle che si possono togliere (non le bloccate né quelle di una pagina bloccata).
+              event.preventDefault();
+              const allowed = targets.filter((id) => !removeRefusal(historyRef.current.present, id));
+              if (allowed.length === 0) { notify("Le foto scelte sono bloccate (o la pagina ha il layout bloccato): sbloccale per toglierle."); return; }
+              commit((p) => removeItems(p, allowed));
+              setPickedItemIds([]); setSelectedItemId(null); setCropMode(false);
+              notify(`${allowed.length} foto tolte dallo spread${allowed.length < targets.length ? ` (${targets.length - allowed.length} bloccate sono rimaste)` : ""}.`, true);
+            }
+          }
+          return;
         case "Enter": if (state.selectedItemId) { event.preventDefault(); actions.toggleCrop(state.selectedItemId); } return;
         case "Escape":
           if (state.lineTool) setLineTool(false);

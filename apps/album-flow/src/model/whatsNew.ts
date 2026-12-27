@@ -21,6 +21,33 @@ export interface WhatsNewRelease {
 /** Dal più recente al più vecchio. */
 export const WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: "0.2.65",
+    date: "2026-12-27",
+    headline: "Gesti più sicuri: niente più spostamenti per sbaglio",
+    items: [
+      {
+        title: "Il mouse sposta solo quando vuoi tu",
+        text: "Il tasto destro apre il menu senza muovere la foto, e un clic su un separatore non lo sposta più: parte solo se lo trascini, e non fa il saltino se lo prendi fuori centro. Con una foto selezionata il separatore si prende da entrambi i lati.",
+        where: ["Tasto destro", "Separatore"],
+      },
+      {
+        title: "Le frecce non rovinano la pagina libera",
+        text: "Su una pagina libera le frecce spostano la foto scelta e non rimescolano più il layout fatto a mano. In ritaglio muovono l'inquadratura (di più con Maiusc) invece di cambiare spread.",
+        where: ["Frecce", "Maiusc + frecce"],
+      },
+      {
+        title: "Selezione di più foto più chiara",
+        text: "Canc toglie tutte le foto scelte, non solo la prima. Togliendo una foto dalla selezione resta selezionata quella giusta, e copiando con Ctrl + trascina resta selezionata solo la copia.",
+        where: ["Canc", "Ctrl + clic", "Ctrl + trascina"],
+      },
+      {
+        title: "Esc annulla il trascinamento",
+        text: "Se stai spostando una foto, un gruppo o un rettangolo di selezione e cambi idea, Esc rimette tutto com'era. Un clic su una pagina vuota o sul margine la rende la pagina attiva.",
+        where: ["Esc"],
+      },
+    ],
+  },
+  {
     version: "0.2.64",
     date: "2026-12-12",
     headline: "Collega la tua AI e fai impaginare l'album",

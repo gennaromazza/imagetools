@@ -30,6 +30,10 @@
   release-filex-suite.bat, sezione "4. Richiesta nuova versione".
 -->
 
+## 2026-12-27 - Album Flow 0.2.65
+
+- Gesti più sicuri sullo spread: il tasto destro non sposta più le foto, un clic su un separatore non lo muove, le frecce non rimescolano una pagina libera e in ritaglio muovono l'inquadratura, Canc toglie tutte le foto scelte, Ctrl + trascina lascia selezionata solo la copia, il clic su una pagina vuota la attiva ed Esc annulla un trascinamento in corso.
+
 ## 2026-12-12 - Image Select Pro 0.1.57
 
 - Più veloce: il caricamento delle miniature era rallentato dal 30 novembre. Per ogni JPG oltre 4 MB il servizio immagini creava prima una copia a 2400 px (codifica, scrittura in cache su disco) e solo dopo la miniatura. Misurato su 12 JPG reali da 16,8 MB: da 204 a 604 ms a miniatura, con 0,6 MB scritti per foto. Ora la miniatura si ricava di nuovo direttamente dall'originale.

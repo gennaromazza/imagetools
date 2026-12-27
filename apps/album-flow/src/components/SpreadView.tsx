@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { snapEqualGaps, snapMove, snapResize, type SnapGuide } from "../engine/snap";
 import { gapMeasures, groupScaleFactor, marqueeHits, rectFromPoints, scaleRects, translateRect, unionRect, type Boxed, type GapMeasure } from "../engine/arrange";
 import { getSnapEnabled } from "../model/snapSettings";
+import { areaIndexAt, dividerRatioAt, DIVIDER_MOVE_PX, isPrimaryButton, pointerTravelled } from "../model/gestures";
 import { type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AlbumAssetV2, AlbumItem, AlbumArea, AlbumSpread, SheetSpec } from "@photo-tools/shared-types";
 import { describeDrop, dropHighlight, resolveDropTarget, type DropTarget } from "../engine/drop";
@@ -40,6 +41,28 @@ if (typeof window !== "undefined") {
   window.addEventListener("blur", () => { controlHeld = false; });
 }
 const controlIsDown = () => controlHeld;
+
+/** Dopo un trascinamento il clic che il browser genera sullo sfondo o sulla foto non deve cambiare la selezione appena fatta. */
+function swallowClick(): void {
+  const stop = (event: Event) => { event.stopPropagation(); event.preventDefault(); };
+  window.addEventListener("click", stop, true);
+  window.setTimeout(() => window.removeEventListener("click", stop, true), 0);
+}
+
+/** Esc durante un trascinamento lo annulla (e non arriva alle altre scorciatoie). Restituisce la funzione che smette di ascoltare. */
+function onEscape(cancel: () => void): () => void {
+  const onKey = (event: KeyboardEvent) => { if (event.key !== "Escape") return; event.stopPropagation(); event.preventDefault(); cancel(); };
+  window.addEventListener("keydown", onKey, true);
+  return () => window.removeEventListener("keydown", onKey, true);
+}
+
+/** Cattura il puntatore su un elemento: il cursore resta il suo per tutto il gesto e le altre foto non si accendono al passaggio. */
+function capturePointer(element: Element | null | undefined, pointerId: number): void {
+  try { element?.setPointerCapture(pointerId); } catch { /* puntatore non più attivo: il gesto prosegue con gli ascoltatori sulla finestra */ }
+}
+function releasePointer(element: Element | null | undefined, pointerId: number): void {
+  try { if (element?.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId); } catch { /* già rilasciato */ }
+}
 
 export interface SpreadViewProps {
   sheet: SheetSpec;
@@ -123,7 +146,6 @@ type DropHint = { target: DropTarget; rect: Rect; /** Foto della libreria o già
 /** Stesso bersaglio e stesso riquadro: non serve ridisegnare (nelle pagine libere il riquadro segue il puntatore). */
 const sameHint = (a: DropHint, b: DropHint): boolean => a === b || (a !== null && b !== null && a.target.areaIndex === b.target.areaIndex && a.target.itemId === b.target.itemId
   && a.target.zone === b.target.zone && a.target.node === b.target.node && Math.abs(a.rect.x - b.rect.x) < 0.5 && Math.abs(a.rect.y - b.rect.y) < 0.5 && Math.abs(a.rect.w - b.rect.w) < 0.5 && Math.abs(a.rect.h - b.rect.h) < 0.5);
-const SNAPS = [0.5, 1 / 3, 2 / 3];
 /** Distanza (pixel sullo schermo) entro cui una foto si aggancia alle altre durante lo spostamento. */
 const SNAP_PX = 6;
 /** Le foto delle disposizioni libere si agganciano ai bordi (e al centro con il centro) entro questa distanza in pixel: abbastanza per sentire la calamita, poco per non frenare. */
@@ -264,14 +286,17 @@ const Cell = memo(function Cell({ cell, item, asset, area, areaIndex, origin, va
 
   // Con il layout della pagina bloccato (lucchetto) le foto libere restano ferme: si trascinano solo per sostituirle o scambiarle, come nelle pagine automatiche.
   const freeFrame = free && interactive && !item.locked && !area.locked;
-  const frameDrag = useRef<{ mode: "move" | "resize"; x: number; y: number; rect: Rect; mmPerPx: number; moved: boolean; far: boolean; copy: boolean } | null>(null);
+  const frameDrag = useRef<{ mode: "move" | "resize"; x: number; y: number; rect: Rect; mmPerPx: number; moved: boolean; far: boolean; copy: boolean; /** Smette di ascoltare Esc e rilascia il puntatore. */ stop: () => void } | null>(null);
   const startFrame = (event: React.PointerEvent, mode: "move" | "resize") => {
     const parent = ref.current?.parentElement?.getBoundingClientRect();
-    if (!parent || parent.width === 0) return;
+    if (!isPrimaryButton(event) || !parent || parent.width === 0) return;
     event.preventDefault();
     event.stopPropagation();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    frameDrag.current = { mode, x: event.clientX, y: event.clientY, rect: cell.rect, mmPerPx: origin.w / parent.width, moved: false, far: false, copy: mode === "move" && (event.ctrlKey || event.metaKey) };
+    const holder = event.currentTarget as HTMLElement;
+    const pointerId = event.pointerId;
+    capturePointer(holder, pointerId);
+    const stopEscape = onEscape(() => { abortGesture(); releasePointer(holder, pointerId); });
+    frameDrag.current = { mode, x: event.clientX, y: event.clientY, rect: cell.rect, mmPerPx: origin.w / parent.width, moved: false, far: false, copy: mode === "move" && (event.ctrlKey || event.metaKey), stop: stopEscape };
     // Maiusc o Ctrl/⌘ + clic aggiungono la foto alla selezione (lo fa il clic che segue): selezionarla già qui azzererebbe le foto scelte prima.
     if (mode === "move" && !(pickMode || event.shiftKey || event.ctrlKey || event.metaKey)) handlers.onSelectItem?.(item.id, areaIndex);
   };
@@ -313,8 +338,11 @@ const Cell = memo(function Cell({ cell, item, asset, area, areaIndex, origin, va
     const drag = frameDrag.current;
     const rect = frameRect(event);
     frameDrag.current = null;
+    drag?.stop();
     handlers.onDraft?.(null);
     if (!drag?.moved || !rect) { handlers.onFrameOver?.(item.id, null); return; }
+    // Il clic che il browser manda dopo il rilascio non è un clic sulla foto: con Ctrl/⌘ o Maiusc premuti la aggiungerebbe alla selezione.
+    swallowClick();
     if (drag.copy) { handlers.onFrameOver?.(item.id, null); if (drag.far) handlers.onCommitCopies?.([{ id: item.id, rect }]); return; }
     // Lasciata sopra l'altra pagina la foto passa a quella pagina; altrimenti resta nella sua, nella nuova posizione.
     if (drag.mode === "move" && handlers.onFrameDrop?.(item.id, event.clientX, event.clientY, rect)) return;
@@ -327,10 +355,10 @@ const Cell = memo(function Cell({ cell, item, asset, area, areaIndex, origin, va
   const visible: Rect = { x: placement.content.x - placement.borderMm, y: placement.content.y - placement.borderMm, w: placement.content.w + placement.borderMm * 2, h: placement.content.h + placement.borderMm * 2 };
   const startCrop = (event: React.PointerEvent, edge: CropEdge) => {
     const parent = ref.current?.parentElement?.getBoundingClientRect();
-    if (!parent || parent.width === 0) return;
+    if (!isPrimaryButton(event) || !parent || parent.width === 0) return;
     event.preventDefault();
     event.stopPropagation();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget as HTMLElement, event.pointerId);
     cropDrag.current = { edge, x: event.clientX, y: event.clientY, base: visible, mmPerPx: origin.w / parent.width, last: null, moved: false };
   };
   const moveCrop = (event: React.PointerEvent) => {
@@ -368,7 +396,7 @@ const Cell = memo(function Cell({ cell, item, asset, area, areaIndex, origin, va
   const lineRef = useRef<typeof line>(null);
   const startLine = (event: React.PointerEvent) => {
     event.preventDefault();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget as HTMLElement, event.pointerId);
     lineRef.current = { x1: event.clientX, y1: event.clientY, x2: event.clientX, y2: event.clientY };
     setLine(lineRef.current);
   };
@@ -394,7 +422,26 @@ const Cell = memo(function Cell({ cell, item, asset, area, areaIndex, origin, va
     handlers.onStraightenDone?.();
   };
 
+  // Se la foto sparisce a metà trascinamento (annulla, cambio spread) non resta in ascolto di Esc.
+  useEffect(() => () => frameDrag.current?.stop(), []);
+
+  /** Il gesto in corso si interrompe senza salvare nulla: puntatore perso (finestra cambiata, tocco annullato) o Esc. */
+  const abortGesture = () => {
+    const active = Boolean(frameDrag.current || cropDrag.current || pan.current || lineRef.current);
+    const frame = frameDrag.current;
+    frameDrag.current = null;
+    cropDrag.current = null;
+    pan.current = null;
+    frame?.stop();
+    if (lineRef.current) { lineRef.current = null; setLine(null); }
+    if (!active) return;
+    handlers.onDraft?.(null);
+    if (frame) handlers.onFrameOver?.(item.id, null);
+  };
+
   const onPointerDown = (event: React.PointerEvent) => {
+    // Solo il tasto principale sposta, inquadra o traccia: il destro apre il menu senza muovere la foto.
+    if (!isPrimaryButton(event)) return;
     // Selezione ad area: il gesto è dello spread, la foto non parte (l'evento sale fino al rettangolo di selezione).
     if (marqueeMode) return;
     if (lineActive) { startLine(event); return; }
@@ -404,7 +451,7 @@ const Cell = memo(function Cell({ cell, item, asset, area, areaIndex, origin, va
     if (!canCrop && !quickPan) return;
     if (quickPan) handlers.onSelectItem?.(item.id, areaIndex);
     event.preventDefault();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    capturePointer(event.currentTarget as HTMLElement, event.pointerId);
     const center = cropCenter(placement.crop);
     pan.current = { x: event.clientX, y: event.clientY, cx: center.x, cy: center.y };
   };
@@ -478,6 +525,8 @@ const Cell = memo(function Cell({ cell, item, asset, area, areaIndex, origin, va
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={abortGesture}
+      onLostPointerCapture={abortGesture}
     >
       {canCrop ? <span className="cell__grid" /> : null}
       {cropHandles ? (
@@ -649,15 +698,14 @@ function DividerHandle({ divider, areaIndex, size, toMm, onDraft, onCommit, onRe
   onReset?: (areaIndex: number, path: string) => void;
 }) {
   const [active, setActive] = useState(false);
+  /** Dove è stato preso il separatore: punto sullo schermo (per distinguere un clic da un trascinamento) e distanza dal centro della linea (mm). */
+  const grab = useRef<{ x: number; y: number; offset: number; moved: boolean } | null>(null);
+  const along = (clientX: number, clientY: number) => { const point = toMm(clientX, clientY); return divider.dir === "row" ? point.x : point.y; };
   const ratioAt = (event: React.PointerEvent): number | null => {
-    if (divider.span <= 0) return null;
-    const point = toMm(event.clientX, event.clientY);
     const gap = divider.dir === "row" ? divider.line.w : divider.line.h;
-    const position = divider.dir === "row" ? point.x : point.y;
-    let ratio = (position - divider.start - gap / 2) / divider.span;
-    if (!event.altKey) for (const snap of SNAPS) if (Math.abs(ratio - snap) < 0.014) ratio = snap;
-    return Math.min(0.92, Math.max(0.08, ratio));
+    return dividerRatioAt({ position: along(event.clientX, event.clientY), grabOffset: grab.current?.offset ?? 0, start: divider.start, gap, span: divider.span, snap: !event.altKey });
   };
+  const stop = () => { if (!grab.current) return; grab.current = null; setActive(false); onDraft?.(null); };
   const rect = divider.nodeRect;
   const style = divider.dir === "row"
     ? { left: pct(((divider.line.x + divider.line.w / 2) / size.width) * 100), top: pct((rect.y / size.height) * 100), height: pct((rect.h / size.height) * 100), width: 0 }
@@ -671,9 +719,33 @@ function DividerHandle({ divider, areaIndex, size, toMm, onDraft, onCommit, onRe
       aria-label="Trascina per ridimensionare le foto"
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => { event.stopPropagation(); onReset?.(areaIndex, divider.path); }}
-      onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); setActive(true); }}
-      onPointerMove={(event) => { if (!active) return; const ratio = ratioAt(event); if (ratio !== null) onDraft?.({ kind: "ratio", areaIndex, path: divider.path, ratio }); }}
-      onPointerUp={(event) => { if (!active) return; setActive(false); const ratio = ratioAt(event); onDraft?.(null); if (ratio !== null) onCommit?.(areaIndex, divider.path, ratio); }}
+      onPointerDown={(event) => {
+        if (!isPrimaryButton(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        capturePointer(event.currentTarget as HTMLElement, event.pointerId);
+        const center = divider.dir === "row" ? divider.line.x + divider.line.w / 2 : divider.line.y + divider.line.h / 2;
+        grab.current = { x: event.clientX, y: event.clientY, offset: along(event.clientX, event.clientY) - center, moved: false };
+        setActive(true);
+      }}
+      onPointerMove={(event) => {
+        const held = grab.current;
+        if (!held) return;
+        // Un clic (o un doppio clic per azzerare) non sposta le foto: il separatore parte solo con un trascinamento vero.
+        if (!held.moved && !pointerTravelled(held, { x: event.clientX, y: event.clientY }, DIVIDER_MOVE_PX)) return;
+        held.moved = true;
+        const ratio = ratioAt(event);
+        if (ratio !== null) onDraft?.({ kind: "ratio", areaIndex, path: divider.path, ratio });
+      }}
+      onPointerUp={(event) => {
+        const held = grab.current;
+        if (!held) return;
+        const ratio = held.moved ? ratioAt(event) : null;
+        stop();
+        if (ratio !== null) onCommit?.(areaIndex, divider.path, ratio);
+      }}
+      onPointerCancel={stop}
+      onLostPointerCapture={stop}
     >
       <span className="divider__bar" />
     </div>
@@ -793,12 +865,6 @@ function SpreadViewInner(props: SpreadViewProps) {
   groupLatest.current = { geometry, spread, size, picked: props.pickedItemIds, selectedItemId, snapTargetsByArea, standardGapsByArea, onDraft: props.onDraft, onCommitFrames: props.onCommitFrames, onPickItems: props.onPickItems, activeArea };
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [marqueeIds, setMarqueeIds] = useState<readonly string[]>([]);
-  /** Dopo un trascinamento il clic che il browser genera sullo sfondo o sulla foto non deve azzerare la selezione appena fatta. */
-  const swallowClick = () => {
-    const stop = (event: Event) => { event.stopPropagation(); event.preventDefault(); };
-    window.addEventListener("click", stop, true);
-    window.setTimeout(() => window.removeEventListener("click", stop, true), 0);
-  };
   const startGroup = useCallback((event: React.PointerEvent, itemId: string): boolean => {
     const now = groupLatest.current;
     const picked = now.picked ?? [];
@@ -813,6 +879,8 @@ function SpreadViewInner(props: SpreadViewProps) {
     const targets = now.snapTargetsByArea.flatMap((list) => list ?? []).filter((target) => !ids.has(target.id)).map((target) => target.rect);
     const start = unionRect(members.map((member) => member.rect));
     const [startX, startY] = [event.clientX, event.clientY];
+    const holder = event.currentTarget as HTMLElement;
+    const pointerId = event.pointerId;
     const copy = event.ctrlKey || event.metaKey;
     const photos = now.geometry.flatMap((entry) => entry.cells).filter((cell) => !ids.has(cell.itemId)).map((cell) => cell.rect);
     let last: Boxed[] | null = null;
@@ -824,6 +892,8 @@ function SpreadViewInner(props: SpreadViewProps) {
       if (Math.abs(px) + Math.abs(py) > 2) moved = true;
       if (Math.abs(px) + Math.abs(py) > COPY_MIN_PX) far = true;
       if (!moved) return;
+      // Dal primo movimento vero il puntatore è della foto presa: cursore fermo e niente altre foto accese al passaggio.
+      if (!holder.hasPointerCapture(pointerId)) capturePointer(holder, pointerId);
       let dx = px * mmPerPx;
       let dy = py * mmPerPx;
       let guides: SnapGuide[] = [];
@@ -847,6 +917,8 @@ function SpreadViewInner(props: SpreadViewProps) {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
+      stopEscape();
+      releasePointer(holder, pointerId);
       groupLatest.current.onDraft?.(null);
       if (!moved) return;
       swallowClick();
@@ -854,6 +926,7 @@ function SpreadViewInner(props: SpreadViewProps) {
     };
     const onUp = () => finish(true);
     const onCancel = () => finish(false);
+    const stopEscape = onEscape(onCancel);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
@@ -873,6 +946,9 @@ function SpreadViewInner(props: SpreadViewProps) {
     // Una cornice libera non scende sotto il 4% della sua pagina (`sanitizeFrame`): oltre quel limite la foto si deformerebbe, quindi il gruppo si ferma prima.
     const minFactor = Math.max(0.05, ...now.geometry.flatMap((entry) => members.filter((member) => entry.cells.some((cell) => cell.itemId === member.id)).map((member) => 1.02 * Math.max((0.04 * entry.inner.w) / member.rect.w, (0.04 * entry.inner.h) / member.rect.h))));
     const [startX, startY] = [event.clientX, event.clientY];
+    const holder = event.currentTarget as HTMLElement;
+    const pointerId = event.pointerId;
+    capturePointer(holder, pointerId);
     let last: Boxed[] | null = null;
     let moved = false;
     const onMove = (move: PointerEvent) => {
@@ -886,6 +962,8 @@ function SpreadViewInner(props: SpreadViewProps) {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
+      stopEscape();
+      releasePointer(holder, pointerId);
       groupLatest.current.onDraft?.(null);
       if (!moved) return;
       swallowClick();
@@ -893,6 +971,7 @@ function SpreadViewInner(props: SpreadViewProps) {
     };
     const onUp = () => finish(true);
     const onCancel = () => finish(false);
+    const stopEscape = onEscape(onCancel);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
@@ -925,9 +1004,14 @@ function SpreadViewInner(props: SpreadViewProps) {
     const candidates: Boxed[] = now.geometry.flatMap((entry, areaIndex) => (hasFreeLayout(now.spread.areas[areaIndex]) ? entry.cells.map((cell) => ({ id: cell.itemId, rect: cell.rect })) : []));
     let hits: string[] = [];
     let moved = false;
+    const holder = ref.current;
+    const pointerId = event.pointerId;
+    const [startX, startY] = [event.clientX, event.clientY];
     const onMove = (move: PointerEvent) => {
-      if (Math.abs(move.clientX - event.clientX) + Math.abs(move.clientY - event.clientY) > 3) moved = true;
+      if (Math.abs(move.clientX - startX) + Math.abs(move.clientY - startY) > 3) moved = true;
       if (!moved) return;
+      // Dal primo movimento vero il puntatore è del foglio: un clic senza trascinare resta un clic sulla foto che c'è sotto.
+      if (holder && !holder.hasPointerCapture(pointerId)) capturePointer(holder, pointerId);
       const to = toMmPoint(move.clientX, move.clientY);
       const rect = rectFromPoints(from.x, from.y, to.x, to.y);
       hits = marqueeHits(rect, candidates);
@@ -938,6 +1022,8 @@ function SpreadViewInner(props: SpreadViewProps) {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
+      stopEscape();
+      releasePointer(holder, pointerId);
       setMarquee(null);
       setMarqueeIds([]);
       if (!moved) return;
@@ -948,6 +1034,7 @@ function SpreadViewInner(props: SpreadViewProps) {
     };
     const onUp = () => finish(true);
     const onCancel = () => finish(false);
+    const stopEscape = onEscape(onCancel);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
@@ -987,7 +1074,12 @@ function SpreadViewInner(props: SpreadViewProps) {
       ref={ref}
       className={`spread spread--${variant}${draft?.kind === "ratio" || draft?.kind === "frame" || draft?.kind === "group" || draft?.kind === "view" ? " is-resizing" : ""}${props.photosLocked ? " is-photos-locked" : ""}${hint ? " is-dropping" : ""}${props.marqueeMode ? " is-marquee-mode" : ""}`}
       style={{ aspectRatio: `${size.width} / ${size.height}` }}
-      onClick={() => { if (interactive) props.onSelectItem?.(null, activeArea); }}
+      onClick={(event) => {
+        if (!interactive) return;
+        // Il clic sullo sfondo (pagina vuota, margine, spazio tra le foto) toglie la selezione e rende attiva la pagina che c'è sotto.
+        const point = toMm(event.clientX, event.clientY);
+        props.onSelectItem?.(null, areaIndexAt(geometry.map((entry) => entry.outer), point.x, point.y, activeArea));
+      }}
       onPointerDown={startMarquee}
       onDragOver={onDragOver}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setHint(null); }}

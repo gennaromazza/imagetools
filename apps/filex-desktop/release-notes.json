@@ -950,6 +950,9 @@
       "Nuovo: striscia delle miniature con lo spread aperto ben riconoscibile (cornice, freccia, numero evidenziato) e la pagina attiva (sinistra o destra) evidenziata; il trattino del capitolo non si confonde più.",
       "Nuovo: comandi della foto più compatti: il formato si sceglie con piccole icone in scala, il raddrizzamento si adatta alla foto, e sulle foto piccole i comandi diventano due colonne o un solo «⋯» che si apre fuori dalla foto.",
       "Nuovo: 90 nuovi testi per i racconti in nove temi (Mani, Amore, Racconto, Storia, Emozioni, Ritratti di coppia, Bellezza ed essenza, Fotografia, Ricordo ed eternità), nella scheda Racconto di «Personalizza»."
+    ],
+    "0.2.65": [
+      "Gesti più sicuri sullo spread: il tasto destro non sposta più le foto, un clic su un separatore non lo muove, le frecce non rimescolano una pagina libera e in ritaglio muovono l'inquadratura, Canc toglie tutte le foto scelte, Ctrl + trascina lascia selezionata solo la copia, il clic su una pagina vuota la attiva ed Esc annulla un trascinamento in corso."
     ]
   }
 }
